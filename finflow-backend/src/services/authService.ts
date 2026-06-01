@@ -1,6 +1,7 @@
 import prisma from './prisma'
 import bcrypt from 'bcrypt'
 
+
 export const findUserByEmail = async (email : string) =>{
     return await prisma.user.findUnique({
         where : {email}
