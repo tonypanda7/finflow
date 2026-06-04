@@ -1,7 +1,7 @@
 import axios from "axios";
 import * as SecureStore from'expo-secure-store'
 
-const BASE_URL = 'http://192.168.1.46:3000'
+const BASE_URL = process.env.EXPO_PUBLIC_API_URL!
 export interface AuthResponse {
   token: string
   user: {
@@ -24,7 +24,7 @@ export const authAPI = {
         return api.post<AuthResponse>('/api/auth/register',{name,email,password})
     },
     signIn : (email:string,password:string)=>{
-        return api.post<AuthResponse>('/api/auth/sigin',{email,password})
+        return api.post<AuthResponse>('/api/auth/signin',{email,password})
     },
 }
 
@@ -41,15 +41,15 @@ export const bankAPI = {
 
 export const transactionAPI = {
     add : (data:object)=>
-        api.post('api/transaction',data),
+        api.post('/api/transaction',data),
     getAll : (page=1)=>
-        api.get(`api/transaction?page=${page}`),
+        api.get(`/api/transaction?page=${page}`),
     getOne : (id:string)=>
-        api.get(`api/transaction/${id}`),
+        api.get(`/api/transaction/${id}`),
     edit : (id:string,data:object)=>
-        api.put(`api/transaction${id}`,data),
+        api.put(`/api/transaction${id}`,data),
     delete : (id:string)=>
-        api.delete(`api/transaction/${id}`),
+        api.delete(`/api/transaction/${id}`),
 }
 
 export const emailAPI = {

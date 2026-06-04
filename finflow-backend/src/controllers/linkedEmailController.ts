@@ -25,40 +25,34 @@ export const GmailCallBack=async(req:Request,res:Response)=>{
         const decode = Jwt.verify(state as string,process.env.JWT_SECRET as string) as {userId:string}
         userId = decode.userId
         }catch(error){
-            return res.status(400).json({ message: 'Invalid or expired state' })
+            return res.redirect('finflow://gmail-error?reason=invalid_state')
         }
         if (!userId||!code){
-            return res.status(400).json({ message: 'Missing code or state' })
+            return res.redirect('finflow://gmail-error?reason=missing_data')
         }
 
         const tokens= await exchangeCodeForTokens(code as string)
 
         if (!tokens.access_token){
-            return res.status(400).json({ message: 'Missing access token' })
+            return res.redirect('finflow://gmail-error?reason=missing_tokens')
         }
         const email = await getGmailAddress(tokens.access_token)
         if (!email){
-            return res.status(400).json({ message: 'faulty email address' })
+            return res.redirect('finflow://gmail-error?reason=faulty_email')
         }
         const emailExists = await existing(userId,email)
         if (!emailExists){
             await saveLinkedEmail(userId as string,email,'GMAIL',tokens.access_token,tokens.refresh_token||undefined)
 
-            return res.status(200).json({
-            message: 'Gmail connected successfully',
-            email: email
-            })
+            return res.redirect(`finflow://gmail-success?email=${encodeURIComponent(email)}`)
         }
         await updateAcesstoken(emailExists,tokens.access_token,tokens.refresh_token||undefined)
 
-        return res.status(200).json({
-        message: 'access token updated successfully',
-        email: email
-        })
+        return res.redirect(`finflow://gmail-success?email=${encodeURIComponent(email)}`)
 
     }catch (error) {
     console.error(error)
-    return res.status(500).json({ message: 'OAuth failed' })
+    return res.redirect('finflow://gmail-error?reason=server_error')
   }
 }
 

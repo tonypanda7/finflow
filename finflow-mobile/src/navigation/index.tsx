@@ -10,46 +10,43 @@ import DashboardScreen from '../screens/dashboard/DashboardScreen'
 import TransactionsScreen from '../screens/transactions/TransactionsScreen'
 import AddTransactionScreen from '../screens/transactions/AddTransactionScreen'
 import AccountsScreen from '../screens/accounts/AccountsScreen'
+import LinkedEmailsScreen from '../screens/accounts/LinkedEmailsScreen' // Import the new screen
 
 const Stack = createNativeStackNavigator()
 const Tab = createBottomTabNavigator()
 
-// Bottom tab navigator — shown when user is logged in
 const AppTabs = () => (
-  <Tab.Navigator screenOptions={{ headerShown: false }}>
+  <Tab.Navigator screenOptions={{ headerShown: true }}>
     <Tab.Screen name="Dashboard" component={DashboardScreen} />
     <Tab.Screen name="Transactions" component={TransactionsScreen} />
     <Tab.Screen name="Accounts" component={AccountsScreen} />
   </Tab.Navigator>
 )
 
-// Root navigator — switches between auth and app based on token
 export const Navigation = () => {
   const { token, loading } = useAuth()
 
-  // While checking stored token — show spinner, not a flash of login screen
   if (loading) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator />
+        <ActivityIndicator size="large" />
       </View>
     )
   }
 
   return (
     <NavigationContainer>
-      <Stack.Navigator screenOptions={{ headerShown: false }}>
+      <Stack.Navigator>
         {token ? (
-          // Logged in — show app screens
           <>
-            <Stack.Screen name="AppTabs" component={AppTabs} />
-            <Stack.Screen name="AddTransaction" component={AddTransactionScreen} />
+            <Stack.Screen name="AppTabs" component={AppTabs} options={{ headerShown: false }} />
+            <Stack.Screen name="AddTransaction" component={AddTransactionScreen} options={{ title: 'Add Transaction' }} />
+            <Stack.Screen name="LinkedEmails" component={LinkedEmailsScreen} options={{ title: 'Linked Emails' }} />
           </>
         ) : (
-          // Not logged in — show auth screens
           <>
-            <Stack.Screen name="SignIn" component={SignInScreen} />
-            <Stack.Screen name="Register" component={RegisterScreen} />
+            <Stack.Screen name="SignIn" component={SignInScreen} options={{ headerShown: false }} />
+            <Stack.Screen name="Register" component={RegisterScreen} options={{ headerShown: false }} />
           </>
         )}
       </Stack.Navigator>

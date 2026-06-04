@@ -1,5 +1,10 @@
 import { Navigation } from './src/navigation'
+import { AuthProvider } from './src/hooks/useauth'
 
 export default function App() {
-  return <Navigation />
+  return (
+    <AuthProvider>
+      <Navigation />
+    </AuthProvider>
+  )
 }

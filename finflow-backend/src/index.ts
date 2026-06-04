@@ -11,6 +11,11 @@ import linkedEmailRoutes from './routes/linkedEmail'
 const app = express()
 const PORT = process.env.PORT 
 
+app.use((req, res, next) => {
+    console.log(`[${new Date().toISOString()}] ${req.method} ${req.path}`);
+    next();
+});
+
 app.use(express.json())
 app.use('/api/auth',authRoutes)
 app.use('/api/transaction',transactionRoutes)

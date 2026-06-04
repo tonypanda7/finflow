@@ -7,12 +7,19 @@ export interface authReq extends Request {
 
 export const protect = (req : authReq,res:Response,next:NextFunction)=>{
     try{
+        let token: string | undefined
+
         const authHeader = req.headers.authorization
-        if (!authHeader||!authHeader.startsWith('Bearer ')){
+        if (authHeader && authHeader.startsWith('Bearer ')){
+            token = authHeader.split(' ')[1]
+        } else if (req.query && req.query.token) {
+            token = req.query.token as string
+        }
+
+        if (!token){
             return res.status(401).json({message:'Token not Vaild!'})
         }
 
-        const token = authHeader.split(' ')[1]!
         const decode = verifyToken(token) as {userId:string}
         req.userId=decode.userId
         next()

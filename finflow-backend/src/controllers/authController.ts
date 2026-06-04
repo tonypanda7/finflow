@@ -18,10 +18,11 @@ export const register = async (req:Request,res:Response)=>{
 
         return res.status(200).json({message:'User created sucessfully!',
             token,
-            user :{userid:newUser.id , name:newUser.name , email : newUser.email}
+            user :{id:newUser.id , name:newUser.name , email : newUser.email}
         })
     }
     catch(error){
+        console.error("Registration error:", error);
         return res.status(500).json({message:'server error'})
     }
 }
@@ -46,9 +47,10 @@ export const signIn = async (req:Request,res:Response)=>{
 
         return res.status(200).json({message:'SignIn sucessfully!',
             token,
-            user :{userid:user.id , name:user.name , email : user.email}
+            user :{id:user.id , name:user.name , email : user.email}
         })
     }catch (error){
+        console.error("Registration error:", error);
         res.status(500).json({message:"Server Error"})
     }
 }

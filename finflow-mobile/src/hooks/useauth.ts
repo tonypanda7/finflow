@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import React, { createContext, useContext, useState, useEffect } from 'react'
 import * as SecureStore from 'expo-secure-store'
 import { authAPI } from '../services/api'
 
@@ -8,14 +8,23 @@ interface User {
   email: string
 }
 
-export const useAuth = () => {
+interface AuthContextType {
+  user: User | null
+  token: string | null
+  loading: boolean
+  register: (name: string, email: string, password: string) => Promise<any>
+  signIn: (email: string, password: string) => Promise<any>
+  signOut: () => Promise<void>
+}
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined)
+
+export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<User | null>(null)
   const [token, setToken] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
-  // On app start — check if token already exists in secure storage
-  // If yes, user is already logged in, skip auth screens
-    useEffect(() => {
+  useEffect(() => {
     const loadToken = async () => {
       try {
         const stored = await SecureStore.getItemAsync('token')
@@ -32,23 +41,24 @@ export const useAuth = () => {
     }
     loadToken()
   }, [])
+
   const register = async (name: string, email: string, password: string) => {
     const res = await authAPI.register(name, email, password)
-    const { token, user } = res.data
-    await SecureStore.setItemAsync('token', token)
-    await SecureStore.setItemAsync('user', JSON.stringify(user))
-    setToken(token)
-    setUser(user)
+    const { token: tokenVal, user: userVal } = res.data
+    await SecureStore.setItemAsync('token', tokenVal)
+    await SecureStore.setItemAsync('user', JSON.stringify(userVal))
+    setToken(tokenVal)
+    setUser(userVal)
     return res.data
   }
 
   const signIn = async (email: string, password: string) => {
     const res = await authAPI.signIn(email, password)
-    const { token, user } = res.data
-    await SecureStore.setItemAsync('token', token)
-    await SecureStore.setItemAsync('user', JSON.stringify(user))
-    setToken(token)
-    setUser(user)
+    const { token: tokenVal, user: userVal } = res.data
+    await SecureStore.setItemAsync('token', tokenVal)
+    await SecureStore.setItemAsync('user', JSON.stringify(userVal))
+    setToken(tokenVal)
+    setUser(userVal)
     return res.data
   }
 
@@ -59,5 +69,18 @@ export const useAuth = () => {
     setUser(null)
   }
 
-  return { user, token, loading, register, signIn, signOut }
+  // Use React.createElement to avoid JSX tags inside a non-JSX .ts file extension
+  return React.createElement(
+    AuthContext.Provider,
+    { value: { user, token, loading, register, signIn, signOut } },
+    children
+  )
+}
+
+export const useAuth = () => {
+  const context = useContext(AuthContext)
+  if (context === undefined) {
+    throw new Error('useAuth must be used within an AuthProvider')
+  }
+  return context
 }
