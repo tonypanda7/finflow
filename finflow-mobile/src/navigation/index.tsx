@@ -2,6 +2,7 @@ import { NavigationContainer } from '@react-navigation/native'
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { ActivityIndicator, View } from 'react-native'
+import * as Linking from 'expo-linking'
 import { useAuth } from '../hooks/useauth'
 
 import SignInScreen from '../screens/auth/SignInScreen'
@@ -10,10 +11,28 @@ import DashboardScreen from '../screens/dashboard/DashboardScreen'
 import TransactionsScreen from '../screens/transactions/TransactionsScreen'
 import AddTransactionScreen from '../screens/transactions/AddTransactionScreen'
 import AccountsScreen from '../screens/accounts/AccountsScreen'
-import LinkedEmailsScreen from '../screens/accounts/LinkedEmailsScreen' // Import the new screen
+import LinkedEmailsScreen from '../screens/accounts/LinkedEmailsScreen'
 
 const Stack = createNativeStackNavigator()
 const Tab = createBottomTabNavigator()
+
+const prefix = Linking.createURL('/')
+
+const linking = {
+  prefixes: [prefix, 'finflow://'],
+  config: {
+    screens: {
+      AppTabs: {
+        screens: {
+          Dashboard: 'dashboard',
+        },
+      },
+      LinkedEmails: 'gmail-success',
+      // Also route error deep links to LinkedEmails so the handler there can show the alert
+      GmailError: 'gmail-error',
+    },
+  },
+}
 
 const AppTabs = () => (
   <Tab.Navigator screenOptions={{ headerShown: true }}>
@@ -35,7 +54,7 @@ export const Navigation = () => {
   }
 
   return (
-    <NavigationContainer>
+    <NavigationContainer linking={linking}>
       <Stack.Navigator>
         {token ? (
           <>

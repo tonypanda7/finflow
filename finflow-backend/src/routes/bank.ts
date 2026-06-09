@@ -6,7 +6,7 @@ const bankRouter = Router()
 
 bankRouter.get('/',protect,viewAccounts)
 bankRouter.get('/:id',protect,viewAccount)
-bankRouter.put('/',protect,editAccount)
-bankRouter.delete('/',protect,removeAccount)
+bankRouter.put('/:id',protect,editAccount)
+bankRouter.delete('/:id',protect,removeAccount)
 
 export default bankRouter

@@ -33,7 +33,7 @@ export const saveLinkedEmail = async (
 }
 
 export const getLinkedEmails = async(userId:string)=>{
-  return await prisma.linkedEmail.findMany({where:{userId},select:{emailAddress:true,provider:true,isActive:true,isPrimary:true,lastSyncedAt:true}})
+  return await prisma.linkedEmail.findMany({where:{userId},select:{id:true,emailAddress:true,provider:true,isActive:true,isPrimary:true,lastSyncedAt:true}})
 }
 
 export const setPrimaryEmail = async (userId:string,email:string)=>{

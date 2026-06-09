@@ -6,6 +6,7 @@ import * as SecureStore from 'expo-secure-store'
 export default function LinkedEmailsScreen() {
   const [emails, setEmails] = useState([])
   const [loading, setLoading] = useState(true)
+  const [syncing, setSyncing] = useState(false)
 
   const fetchEmails = async () => {
     try {
@@ -68,6 +69,29 @@ export default function LinkedEmailsScreen() {
     }
   }
 
+  const handleTriggerSync = async () => {
+    if (syncing) return
+    try {
+      setSyncing(true)
+      console.log('[Frontend] Trigger Sync button clicked. Requesting backend sync...');
+      const res = await emailAPI.triggerSync()
+      console.log('[Frontend] Sync response received:', res.data);
+      const { success, skipped, failed } = res.data
+
+      let message = `✅ ${success} new transaction${success !== 1 ? 's' : ''} synced`
+      if (skipped > 0) message += `\n⏭ ${skipped} skipped (duplicates or non-transaction)`
+      if (failed > 0) message += `\n❌ ${failed} failed`
+
+      Alert.alert('Sync Complete', message)
+      fetchEmails() // refresh lastSyncedAt timestamps
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || 'Sync failed. Please try again.'
+      Alert.alert('Sync Error', msg)
+    } finally {
+      setSyncing(false)
+    }
+  }
+
   if (loading && emails.length === 0) {
     return (
       <View style={styles.centered}>
@@ -81,6 +105,25 @@ export default function LinkedEmailsScreen() {
       <TouchableOpacity style={styles.connectBtn} onPress={handleConnectGmail}>
         <Text style={styles.connectText}>✉ Connect Gmail Account</Text>
       </TouchableOpacity>
+
+      {/* Manual Sync Button */}
+      {emails.length > 0 && (
+        <TouchableOpacity
+          style={[styles.syncBtn, syncing && styles.syncBtnDisabled]}
+          onPress={handleTriggerSync}
+          disabled={syncing}
+          activeOpacity={0.7}
+        >
+          {syncing ? (
+            <View style={styles.syncBtnContent}>
+              <ActivityIndicator size="small" color="#fff" style={{ marginRight: 8 }} />
+              <Text style={styles.syncText}>Syncing…</Text>
+            </View>
+          ) : (
+            <Text style={styles.syncText}>🔄 Sync Now</Text>
+          )}
+        </TouchableOpacity>
+      )}
 
       <Text style={styles.sectionHeader}>Linked Accounts</Text>
 
@@ -96,13 +139,13 @@ export default function LinkedEmailsScreen() {
         }
         renderItem={({ item }: any) => (
           <View style={styles.emailCard}>
-            <View>
+            <View style={{ flex: 1 }}>
               <Text style={styles.emailText} onPress={() => {}}>{item.emailAddress}</Text>
               <Text style={styles.providerText}>Provider: {item.provider}</Text>
               {item.lastSyncedAt ? (
-                <Text style={styles.syncText}>Last Synced: {new Date(item.lastSyncedAt).toLocaleString()}</Text>
+                <Text style={styles.syncTimeText}>Last Synced: {new Date(item.lastSyncedAt).toLocaleString()}</Text>
               ) : (
-                <Text style={styles.syncText}>Never Synced</Text>
+                <Text style={styles.syncTimeText}>Never Synced</Text>
               )}
             </View>
             <View style={styles.actions}>
@@ -128,16 +171,32 @@ const styles = StyleSheet.create({
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   connectBtn: { backgroundColor: '#c62828', borderRadius: 10, padding: 16, alignItems: 'center', marginVertical: 12 },
   connectText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  syncBtn: {
+    backgroundColor: '#1565c0',
+    borderRadius: 10,
+    padding: 14,
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  syncBtnDisabled: {
+    backgroundColor: '#78909c',
+  },
+  syncBtnContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  syncText: { color: '#fff', fontSize: 15, fontWeight: '700' },
   sectionHeader: { fontSize: 16, fontWeight: '700', marginVertical: 12, color: '#333' },
   empty: { padding: 40, alignItems: 'center' },
   emptyText: { textAlign: 'center', color: '#888' },
   emailCard: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#fff', padding: 16, borderRadius: 12, marginBottom: 8, borderWidth: 1, borderColor: '#eee' },
   emailText: { fontSize: 15, fontWeight: '700' },
   providerText: { fontSize: 12, color: '#666', marginTop: 4 },
-  syncText: { fontSize: 11, color: '#999', marginTop: 4 },
+  syncTimeText: { fontSize: 11, color: '#999', marginTop: 4 },
   actions: { alignItems: 'flex-end' },
   primaryBadge: { backgroundColor: '#e8f5e9', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 },
   badgeText: { color: '#2e7d32', fontWeight: '700', fontSize: 11 },
   setPrimaryBtn: { borderWidth: 1, borderColor: '#ddd', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 },
-  setPrimaryText: { fontSize: 11, fontWeight: '600' }
+  setPrimaryText: { fontSize: 11, fontWeight: '600' },
 })

@@ -10,7 +10,7 @@ export interface AuthResponse {
     email: string
   }
 }
-export const api = axios.create({baseURL:BASE_URL,headers:{ 'Content-Type': 'application/json' }})
+export const api = axios.create({baseURL:BASE_URL,headers:{ 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true' }})
 
 api.interceptors.request.use(async (config)=>{
     const token = await SecureStore.getItemAsync('token')
@@ -47,7 +47,7 @@ export const transactionAPI = {
     getOne : (id:string)=>
         api.get(`/api/transaction/${id}`),
     edit : (id:string,data:object)=>
-        api.put(`/api/transaction${id}`,data),
+        api.put(`/api/transaction/${id}`,data),
     delete : (id:string)=>
         api.delete(`/api/transaction/${id}`),
 }
@@ -57,4 +57,6 @@ export const emailAPI = {
         api.get('/api/linked-emails'),
     setPrimary : (id: string) =>
         api.put(`/api/linked-emails/${id}/primary`),
+    triggerSync: () =>
+        api.post('/api/linked-emails/sync'),
 }

@@ -104,6 +104,8 @@ model Transaction {
   note                String?
   dateTime            DateTime
   createdAt           DateTime        @default(now())
+  gmailMessageId      String?         @unique   // ← add this line
+
 
   // Relations
   user        User        @relation(fields: [userId], references: [id])

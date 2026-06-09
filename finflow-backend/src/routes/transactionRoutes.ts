@@ -7,7 +7,7 @@ const TransactionRouter =  Router()
 TransactionRouter.post('/',protect,addTransaction)
 TransactionRouter.get('/',protect,viewTransactions)
 TransactionRouter.get('/:id',protect,viewTransaction)
-TransactionRouter.put('/',protect,updateTransactions)
-TransactionRouter.delete('/',protect,removeTransactions)
+TransactionRouter.put('/:id',protect,updateTransactions)
+TransactionRouter.delete('/:id',protect,removeTransactions)
 
 export default TransactionRouter
