@@ -1,5 +1,3 @@
-
-
 export interface ParesedTransaction {
     amount: number
     type: 'INCOME' | 'EXPENSE'
@@ -17,7 +15,6 @@ export interface OllamaResponse {
 const OLLAMA_URL = process.env.OLLAMA_URL!
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL!
 
-// Strip HTML tags and collapse whitespace, then truncate to keep token count low
 const MAX_EMAIL_CHARS = 2000
 const sanitizeEmailBody = (raw: string): string => {
     return raw
@@ -32,7 +29,7 @@ const sanitizeEmailBody = (raw: string): string => {
 
 const OLLAMA_TIMEOUT_MS = 360_000 // 2 minutes per request
 
-const prompt = (emailText: string): string => `
+const SinglePrompt = (emailText: string): string => `
 You are a financial data extractor for Indian bank emails.
 Extract transaction details and return ONLY valid JSON, nothing else.
 No explanation, no markdown, no code blocks — raw JSON only.
@@ -61,76 +58,8 @@ Rules:
 Email:
 ${emailText}
 `
-export const IsTransactionResult = (data: ParesedTransaction | OllamaResponse): data is OllamaResponse => {
-    return ('isTransaction' in data) && (data as OllamaResponse).isTransaction === false
-}
 
-export const emailParsedWithOllama = async (email: string): Promise<ParesedTransaction | null> => {
-    try {
-        const sanitized = sanitizeEmailBody(email)
-        const controller = new AbortController()
-        const timeout = setTimeout(() => controller.abort(), OLLAMA_TIMEOUT_MS)
-        const response = await fetch(`${OLLAMA_URL}/api/generate`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: controller.signal,
-            body: JSON.stringify({
-                model: OLLAMA_MODEL,
-                prompt: prompt(sanitized),
-                format: 'json',
-                stream: false,
-                options: {
-                    temperature: 0,      // zero temperature = deterministic output
-                    num_predict: 200     // limit response length, we only need small JSON
-                }
-            })
-        })
-        clearTimeout(timeout)
-        if (!response.ok) {
-            throw new Error(`Ollama HTTP error: ${response.status}`)
-        }
-        const raw = await response.json()
-
-        const text: string = raw.response?.trim()
-        if (!text) throw new Error("No response from ollama")
-
-        const cleaned = text
-            .replace(/```json/gi, '')
-            .replace(/```/g, '')
-            .trim()
-
-        const parsed = JSON.parse(cleaned)
-
-        if (IsTransactionResult(parsed)) return null
-
-        if (typeof parsed.amount !== 'number' || !['INCOME', 'EXPENSE'].includes(parsed.type) || typeof parsed.accountNumber !== 'string' || typeof parsed.bankName !== 'string' || typeof parsed.description !== 'string' || !parsed.dateTime) {
-            console.warn('Ollama returned incomplete data:', parsed)
-            return null
-        }
-
-        if (parsed.amount < 100 || parsed.amount > 5000000000) {
-            console.warn('Suspicious amount from Ollama:', parsed.amount)
-            return null
-        }
-
-        return parsed as ParesedTransaction
-    } catch (err: any) {
-        console.error('Ollama parse error:', err.message)
-        return null   // never crash sync because of one bad email
-    }
-}
-
-export const BatchEmailParserOllama = async (emails: { email_ID: string, content: string }[]): Promise<Map<string, ParesedTransaction | null>> => {
-    const batch_size = 5
-    const results = new Map<string, ParesedTransaction | null>()
-    const totalBatches = Math.ceil(emails.length / batch_size)
-
-    for (let i = 0; i < emails.length; i += batch_size) {
-        const batch = emails.slice(i, i + batch_size)
-        const currentBatch = Math.floor(i / batch_size) + 1
-        console.log(`[Ollama] Parsing batch ${currentBatch}/${totalBatches} (${batch.length} emails)...`)
-
-        const batchPrompt = `
+const chunkPrompt = (chunk:{ email_ID: string, content: string }[])=>`
 You are a financial data extractor for Indian bank emails.
 Extract transaction details from each email below.
 Return ONLY a valid JSON object with a "results" key containing an array, one object per email, in the same order.
@@ -154,41 +83,92 @@ Return format:
 { "results": [ ...one object per email... ] }
 
 Emails:
-${batch.map((e, idx) => `--- Email ${idx + 1} (id: ${e.email_ID}) ---\n${sanitizeEmailBody(e.content)}`).join('\n\n')}
+${chunk.map((e, idx) => `--- Email ${idx + 1} (id: ${e.email_ID}) ---\n${sanitizeEmailBody(e.content)}`).join('\n\n')}
 `
-        try {
-            const batchStart = Date.now()
-            const controller = new AbortController()
-            const timeout = setTimeout(() => controller.abort(), OLLAMA_TIMEOUT_MS)
-            const response = await fetch(`${OLLAMA_URL}/api/generate`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                signal: controller.signal,
-                body: JSON.stringify({
-                    model: OLLAMA_MODEL,
-                    prompt: batchPrompt,
-                    format: 'json',
-                    stream: false,
-                    options: {
-                        temperature: 0,      // zero temperature = deterministic output
-                        num_predict: 2500    // enough tokens for batch_size * ~150 tokens per transaction
-                    }
-                })
-            })
-            clearTimeout(timeout)
 
-            const raw = await response.json()
-            const text: string = raw.response?.trim()
-            const cleaned = text
-                .replace(/```json/gi, '')
-                .replace(/```/g, '')
-                .trim()
+export const IsTransactionResult = (data: ParesedTransaction | OllamaResponse): data is OllamaResponse => {
+    return ('isTransaction' in data) && (data as OllamaResponse).isTransaction === false
+}
 
-            const parsed = JSON.parse(cleaned)
-            // Support both {results:[]} wrapper (JSON mode) and raw array
-            const items = Array.isArray(parsed) ? parsed : (parsed.results ?? [])
-            if (Array.isArray(items)) {
-                items.forEach((item: any) => {
+const is_response_valid=(parsed:any):ParesedTransaction|null=>{
+
+    if (IsTransactionResult(parsed)) return null
+
+    if (typeof parsed.amount !== 'number' || !['INCOME', 'EXPENSE'].includes(parsed.type) || typeof parsed.accountNumber !== 'string' || typeof parsed.bankName !== 'string' || typeof parsed.description !== 'string' || !parsed.dateTime) {
+        console.warn('Ollama returned incomplete data:', parsed)
+        return null
+    }
+    if (parsed.amount < 100 || parsed.amount > 5000000000) {
+        console.warn('Suspicious amount from Ollama:', parsed.amount)
+        return null
+    }
+
+    return parsed
+}
+
+export const CallOllama = async (prompt:string,max_tokens:number): Promise<string> => {
+
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), OLLAMA_TIMEOUT_MS)
+    const response = await fetch(`${OLLAMA_URL}/api/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+            model: OLLAMA_MODEL,
+            prompt: prompt,
+            format: 'json',
+            stream: false,
+            options: {
+                temperature: 0,      // zero temperature = deterministic output
+                num_predict: 200     // limit response length, we only need small JSON
+            }
+        })
+    })
+    clearTimeout(timeout)
+    if (!response.ok) {
+        throw new Error(`Ollama HTTP error: ${response.status}`)
+    }
+    const raw = await response.json()
+
+    const text: string = raw.response?.trim()
+    if (!text) throw new Error("No response from ollama")
+
+    const cleaned = text
+        .replace(/```json/gi, '')
+        .replace(/```/g, '')
+        .trim()
+
+    const parsed = JSON.parse(cleaned)
+        
+    return parsed 
+} 
+
+
+export const single_prompt_call = async (email:string) : Promise<ParesedTransaction|null>=>{
+    const sanitized = sanitizeEmailBody(email)
+    const prompt = SinglePrompt(sanitized)
+    try{
+        const parsed = await CallOllama(prompt,200)
+        const validated_response = is_response_valid(parsed)
+        if (validated_response===null){
+            return null
+        }
+        return validated_response
+    }catch(err:any){
+        console.warn('Single parse failed:', err.message)
+        return null
+    }
+}
+
+export const chunk_prompt_call = async (emails:{ email_ID: string, content: string }[]) : Promise<Map<string, ParesedTransaction | null>>=>{
+    const prompt=chunkPrompt(emails)
+    const results = new Map<string,ParesedTransaction|null>()
+    try{
+        const parsed = await CallOllama(prompt,2000)
+    if (!Array.isArray(parsed)) throw new Error('Response is not array')
+            if (Array.isArray(parsed)) {
+                parsed.forEach((item: any) => {
                     if (item.isTransaction === false) {
                         results.set(item.id, null)
                     } else {
@@ -196,21 +176,41 @@ ${batch.map((e, idx) => `--- Email ${idx + 1} (id: ${e.email_ID}) ---\n${sanitiz
                     }
                 })
             }
-            console.log(`[Ollama] Batch ${currentBatch}/${totalBatches} successfully parsed in ${((Date.now() - batchStart) / 1000).toFixed(1)}s.`)
+    }catch(err:any){
+        console.warn(`Chunk failed, falling back to single:`, err.message)
 
-        } catch (err: any) {
-            // If batch fails, fall back to individual parsing for this chunk
-            console.warn(`[Ollama] Batch ${currentBatch}/${totalBatches} parse failed, falling back to individual:`, err.message)
-            for (const email of batch) {
-                const result = await emailParsedWithOllama(email.content)
-                results.set(email.email_ID, result)
-            }
+        for (const email of emails) {
+        const result = await single_prompt_call(email.content)
+        results.set(email.email_ID, result)
         }
-        if (i + batch_size < emails.length) {
-            await new Promise(resolve => setTimeout(resolve, 500))
+    }
+
+    return results
+}
+
+export const concurrentOllamaCall = async (emails:{ email_ID: string, content: string }[]):Promise<Map<string,ParesedTransaction|null>> => {
+    const results = new Map<string,ParesedTransaction|null>()
+
+    const chunk_size=5
+    const concurrency =3
+    const chunk : { email_ID: string, content: string }[][] =[]
+    for(let i=0;i<emails.length;i+=chunk_size){
+        chunk.push(emails.slice(i,i+chunk_size))
+    }
+    for(let i=0;i<emails.length;i+=concurrency){
+        const chunked_emails=chunk.slice(i,i+concurrency)
+        const concurrentResults = await Promise.allSettled(chunked_emails.map(chunk=>chunk_prompt_call(chunk)))
+        for(const result of concurrentResults){
+            if (result.status==='fulfilled'){
+                result.value.forEach((value,key) => {
+                    results.set(key,value)
+                })
+            }
+
+        }
+        if (i + chunk_size < chunk.length) {
+            await new Promise(resolve => setTimeout(resolve, 300))
         }
     }
     return results
 }
-
-

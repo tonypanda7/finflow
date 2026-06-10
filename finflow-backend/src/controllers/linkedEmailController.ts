@@ -125,6 +125,7 @@ export const triggerSync = async (req: authReq, res: Response) => {
     console.log(`[Backend] POST /api/linked-emails/sync hit. Request user ID: ${req.userId}`);
     const result = await syncEmailforUser(req.userId!)
     console.log(`[Backend] Manual Sync completed. Result:`, JSON.stringify(result));
+    console.log('hi')
     return res.status(200).json({
       message: 'Sync complete',
       ...result

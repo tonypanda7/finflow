@@ -1,5 +1,5 @@
 import prisma from "./prisma";
-import {BatchEmailParserOllama } from "./ollamaService";
+import { concurrentOllamaCall } from "./ollamaService";
 import { fetchBankEmails } from "./gmail";
 
 export const isBankTransaction = (emailAddress:string,subject:string):boolean=>{
@@ -132,7 +132,7 @@ export const syncEmailforUser = async (userId:string):Promise<SyncResult>=>{
             console.log(`[Sync] [OLLAMA_PARSING] Connecting to Ollama at ${process.env.OLLAMA_URL || 'default'} to parse ${FilteredMail.length} emails using model ${process.env.OLLAMA_MODEL || 'default'}...`);
             let parsed;
             try {
-                parsed = await BatchEmailParserOllama(FilteredMail.map(e=>({email_ID:e.gmailId,content:e.body})))
+                parsed = await concurrentOllamaCall(FilteredMail.map(e=>({email_ID:e.gmailId,content:e.body})))
                 console.log(`[Sync] [OLLAMA_PARSING] Successfully communicated with Ollama and parsed emails.`);
                 initail.stages!.push({
                     linkedEmail: linkedEmail.emailAddress,

@@ -113,7 +113,7 @@ export const fetchBankEmails = async (
 
   const dateFilter = afterDate
     ? `after:${Math.floor(afterDate.getTime() / 1000)}`
-    : 'newer_than:6m'
+    : 'newer_than:1m'
 
   const query = `from:(${bankSenders}) subject:(${subjectFilter}) ${dateFilter}`
 
