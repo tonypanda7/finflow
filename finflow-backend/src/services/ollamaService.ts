@@ -106,7 +106,7 @@ const is_response_valid=(parsed:any):ParesedTransaction|null=>{
     return parsed
 }
 
-export const CallOllama = async (prompt:string,max_tokens:number): Promise<string> => {
+export const CallOllama = async (prompt:string,max_tokens:number): Promise<any> => {
 
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), OLLAMA_TIMEOUT_MS)
@@ -121,7 +121,7 @@ export const CallOllama = async (prompt:string,max_tokens:number): Promise<strin
             stream: false,
             options: {
                 temperature: 0,      // zero temperature = deterministic output
-                num_predict: 200     // limit response length, we only need small JSON
+                num_predict: max_tokens     // limit response length, we only need small JSON
             }
         })
     })
@@ -133,7 +133,9 @@ export const CallOllama = async (prompt:string,max_tokens:number): Promise<strin
 
     const text: string = raw.response?.trim()
     if (!text) throw new Error("No response from ollama")
-
+    if (!text) {
+        throw new Error('Empty response from Ollama')
+    }
     const cleaned = text
         .replace(/```json/gi, '')
         .replace(/```/g, '')
@@ -166,16 +168,17 @@ export const chunk_prompt_call = async (emails:{ email_ID: string, content: stri
     const results = new Map<string,ParesedTransaction|null>()
     try{
         const parsed = await CallOllama(prompt,2000)
-    if (!Array.isArray(parsed)) throw new Error('Response is not array')
-            if (Array.isArray(parsed)) {
-                parsed.forEach((item: any) => {
-                    if (item.isTransaction === false) {
-                        results.set(item.id, null)
-                    } else {
-                        results.set(item.id, item)
-                    }
-                })
-            }
+        const items = Array.isArray(parsed)? parsed : parsed.results;
+        if (!Array.isArray(items)) throw new Error('Response is not array')
+                if (Array.isArray(items)) {
+                    items.forEach((item: any) => {
+                        if (item.isTransaction === false) {
+                            results.set(item.id, null)
+                        } else {
+                            results.set(item.id, item)
+                        }
+                    })
+                }
     }catch(err:any){
         console.warn(`Chunk failed, falling back to single:`, err.message)
 
@@ -192,7 +195,7 @@ export const concurrentOllamaCall = async (emails:{ email_ID: string, content: s
     const results = new Map<string,ParesedTransaction|null>()
 
     const chunk_size=5
-    const concurrency =3
+    const concurrency =1
     const chunk : { email_ID: string, content: string }[][] =[]
     for(let i=0;i<emails.length;i+=chunk_size){
         chunk.push(emails.slice(i,i+chunk_size))
