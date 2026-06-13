@@ -105,7 +105,8 @@ export const fetchBankEmails = async (
     'pnb',
     'baroda',
     'unionbank',
-    'canara'
+    'canara',
+    'canarabank'
   ].join(' OR ')
 
   const subjectFilter =

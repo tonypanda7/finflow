@@ -123,13 +123,10 @@ export const makePrimary = async (req: authReq, res: Response) => {
 export const triggerSync = async (req: authReq, res: Response) => {
   try {
     console.log(`[Backend] POST /api/linked-emails/sync hit. Request user ID: ${req.userId}`);
-    const result = await syncEmailforUser(req.userId!)
-    console.log(`[Backend] Manual Sync completed. Result:`, JSON.stringify(result));
-    console.log('hi')
-    return res.status(200).json({
-      message: 'Sync complete',
-      ...result
-    })
+    syncEmailforUser(req.userId!).catch(err =>
+      console.error('Manual sync error:', err.message)
+    )
+    return res.status(202).json({ message: 'Sync started' })
   } catch (error) {
     return res.status(500).json({ message: 'Sync failed' })
   }

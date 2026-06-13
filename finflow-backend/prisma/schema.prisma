@@ -89,6 +89,7 @@ model BankAccount {
   transactions  Transaction[]
 
   @@index([userId])
+  @@unique([userId, accountNumber, bankName])
 }
 
 model Transaction {

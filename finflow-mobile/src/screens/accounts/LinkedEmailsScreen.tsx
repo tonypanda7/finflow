@@ -1,12 +1,14 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { View, Text, FlatList, StyleSheet, TouchableOpacity, Alert, ActivityIndicator, Linking } from 'react-native'
 import { emailAPI, api } from '../../services/api'
+import { connectSocket, getSocket } from '../../services/Socket'
 import * as SecureStore from 'expo-secure-store'
 
 export default function LinkedEmailsScreen() {
   const [emails, setEmails] = useState([])
   const [loading, setLoading] = useState(true)
   const [syncing, setSyncing] = useState(false)
+  const syncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const fetchEmails = async () => {
     try {
@@ -25,6 +27,26 @@ export default function LinkedEmailsScreen() {
   useEffect(() => {
     fetchEmails()
 
+    // Connect socket for sync_complete events
+    connectSocket().then(socket => {
+      socket.on('sync_complete', ({ synced, skipped, failed }) => {
+        setSyncing(false)
+        if (syncTimeoutRef.current) {
+          clearTimeout(syncTimeoutRef.current)
+          syncTimeoutRef.current = null
+        }
+
+        let message = `✅ ${synced} new transaction${synced !== 1 ? 's' : ''} synced`
+        if (skipped > 0) message += `\n⏭ ${skipped} skipped (duplicates or non-transaction)`
+        if (failed > 0) message += `\n❌ ${failed} failed`
+
+        Alert.alert('Sync Complete', message)
+        fetchEmails() // refresh lastSyncedAt timestamps
+      })
+    }).catch(err => {
+      console.error('Socket connection failed:', err)
+    })
+
     const handleDeepLink = (event: { url: string }) => {
       const url = event.url
       if (url.includes('gmail-success') || url.includes('success')) {
@@ -36,7 +58,14 @@ export default function LinkedEmailsScreen() {
     }
 
     const subscription = Linking.addEventListener('url', handleDeepLink)
-    return () => subscription.remove()
+    return () => {
+      subscription.remove()
+      const socket = getSocket()
+      socket?.off('sync_complete')
+      if (syncTimeoutRef.current) {
+        clearTimeout(syncTimeoutRef.current)
+      }
+    }
   }, [])
 
   const handleConnectGmail = async () => {
@@ -74,21 +103,17 @@ export default function LinkedEmailsScreen() {
     try {
       setSyncing(true)
       console.log('[Frontend] Trigger Sync button clicked. Requesting backend sync...');
-      const res = await emailAPI.triggerSync()
-      console.log('[Frontend] Sync response received:', res.data);
-      const { success, skipped, failed } = res.data
+      await emailAPI.triggerSync()
 
-      let message = `✅ ${success} new transaction${success !== 1 ? 's' : ''} synced`
-      if (skipped > 0) message += `\n⏭ ${skipped} skipped (duplicates or non-transaction)`
-      if (failed > 0) message += `\n❌ ${failed} failed`
-
-      Alert.alert('Sync Complete', message)
-      fetchEmails() // refresh lastSyncedAt timestamps
+      // Timeout fallback: if sync_complete never arrives, stop spinner after 2 minutes
+      syncTimeoutRef.current = setTimeout(() => {
+        setSyncing(false)
+        Alert.alert('Sync Timeout', 'Sync is taking longer than expected. Results will appear when ready.')
+      }, 120000)
     } catch (err: any) {
+      setSyncing(false)
       const msg = err?.response?.data?.message || 'Sync failed. Please try again.'
       Alert.alert('Sync Error', msg)
-    } finally {
-      setSyncing(false)
     }
   }
 

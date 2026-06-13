@@ -1,13 +1,75 @@
-import React, { useState, useCallback } from 'react'
+import React, { useState, useCallback, useEffect, useRef } from 'react'
 import { View, Text, FlatList, StyleSheet, TouchableOpacity, Alert, ActivityIndicator } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
 import { transactionAPI } from '../../services/api'
+import { connectSocket, getSocket } from '../../services/Socket'
+import { emailAPI } from '../../services/api'
 
 export default function TransactionsScreen() {
-const [transactions, setTransactions] = useState<any[]>([])
+  const [transactions, setTransactions] = useState<any[]>([])
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(false)
   const [hasMore, setHasMore] = useState(true)
+  const [syncing, setSyncing] = useState(false)
+  const syncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    // Connect socket and listen for real-time events
+    connectSocket().then(socket => {
+      // New transaction arrived from sync
+      socket.on('new_transaction', ({ transaction }) => {
+        setTransactions(prev => {
+          const exists = prev.some(t => t.id === transaction.id)
+          if (exists) return prev
+          return [transaction, ...prev]
+        })
+      })
+
+      // Sync finished
+      socket.on('sync_complete', ({ synced, skipped, failed }) => {
+        setSyncing(false)
+        if (syncTimeoutRef.current) {
+          clearTimeout(syncTimeoutRef.current)
+          syncTimeoutRef.current = null
+        }
+
+        let message = `✅ ${synced} new transaction${synced !== 1 ? 's' : ''} synced`
+        if (skipped > 0) message += `\n⏭ ${skipped} skipped`
+        if (failed > 0) message += `\n❌ ${failed} failed`
+        Alert.alert('Sync Complete', message)
+      })
+    }).catch(err => {
+      console.error('Socket connection failed:', err)
+    })
+
+    // Cleanup on unmount
+    return () => {
+      const socket = getSocket()
+      socket?.off('new_transaction')
+      socket?.off('sync_complete')
+      if (syncTimeoutRef.current) {
+        clearTimeout(syncTimeoutRef.current)
+      }
+    }
+  }, [])
+
+  const handleSync = async () => {
+    if (syncing) return
+    try {
+      setSyncing(true)
+      await emailAPI.triggerSync()
+
+      // Timeout fallback: if sync_complete never arrives, stop spinner after 2 minutes
+      syncTimeoutRef.current = setTimeout(() => {
+        setSyncing(false)
+        Alert.alert('Sync Timeout', 'Sync is taking longer than expected. Results will appear when ready.')
+      }, 120000)
+    } catch (err: any) {
+      setSyncing(false)
+      const msg = err?.response?.data?.message || 'Failed to start sync. Please try again.'
+      Alert.alert('Sync Error', msg)
+    }
+  }
 
   const fetchTransactions = async (pageNum: number, clear = false) => {
     if (loading) return
@@ -68,6 +130,23 @@ const [transactions, setTransactions] = useState<any[]>([])
 
   return (
     <View style={styles.container}>
+      {/* Sync Button */}
+      <TouchableOpacity
+        style={[styles.syncBtn, syncing && styles.syncBtnDisabled]}
+        onPress={handleSync}
+        disabled={syncing}
+        activeOpacity={0.7}
+      >
+        {syncing ? (
+          <View style={styles.syncBtnContent}>
+            <ActivityIndicator size="small" color="#fff" style={{ marginRight: 8 }} />
+            <Text style={styles.syncText}>Syncing…</Text>
+          </View>
+        ) : (
+          <Text style={styles.syncText}>🔄 Sync Now</Text>
+        )}
+      </TouchableOpacity>
+
       <FlatList
         data={transactions}
         keyExtractor={(item: any) => item.id}
@@ -140,5 +219,21 @@ const styles = StyleSheet.create({
   amount: { fontSize: 16, fontWeight: '700' },
   deleteBtn: { marginTop: 12, padding: 6, backgroundColor: '#ffebee', borderRadius: 6 },
   deleteText: { color: '#c62828', fontSize: 11, fontWeight: '600' },
-  footerLoader: { padding: 12 }
+  footerLoader: { padding: 12 },
+  syncBtn: {
+    backgroundColor: '#1565c0',
+    borderRadius: 10,
+    padding: 14,
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  syncBtnDisabled: {
+    backgroundColor: '#78909c',
+  },
+  syncBtnContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  syncText: { color: '#fff', fontSize: 15, fontWeight: '700' },
 })

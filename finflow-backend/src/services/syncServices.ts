@@ -1,6 +1,7 @@
 import prisma from "./prisma";
 import { concurrentOllamaCall } from "./ollamaService";
 import { fetchBankEmails } from "./gmail";
+import { io } from '../index'
 
 export const isBankTransaction = (emailAddress:string,subject:string):boolean=>{
     const BANK_REGEX = /hdfc|sbi|icici|axis|kotak|yesbank|yes\.bank|indusind|idfc|pnb|baroda|unionbank|canara/i;
@@ -130,74 +131,88 @@ export const syncEmailforUser = async (userId:string):Promise<SyncResult>=>{
 
             // Stage 3: OLLAMA_PARSING
             console.log(`[Sync] [OLLAMA_PARSING] Connecting to Ollama at ${process.env.OLLAMA_URL || 'default'} to parse ${FilteredMail.length} emails using model ${process.env.OLLAMA_MODEL || 'default'}...`);
-            let parsed;
-            try {
-                parsed = await concurrentOllamaCall(FilteredMail.map(e=>({email_ID:e.gmailId,content:e.body})))
-                console.log(`[Sync] [OLLAMA_PARSING] Successfully communicated with Ollama and parsed emails.`);
+            let localFailed=0
+            let localSuccess=0
+
+            try{
+                await concurrentOllamaCall(FilteredMail.map(e=>({email_ID:e.gmailId,content:e.body})), async(parsed)=>{
+                    for ( const [gmailId,transaction] of parsed.entries()){
+                        if(!transaction){
+                            initail.skipped++
+                            console.log(`[Sync] [DATABASE_SAVE] Email ${gmailId} was not identified by Ollama as a transaction.`);
+                            continue
+                        }
+                        try{
+                            let bankACCexists = await prisma.bankAccount.upsert({where:{userId_accountNumber_bankName:{userId,accountNumber:transaction.accountNumber,bankName:transaction.bankName}},
+                                update:{balance:transaction.balance||0},
+                                create:{userId,accountNumber:transaction.accountNumber,bankName:transaction.bankName,accountType:'SAVINGS',balance:transaction.balance??0}})
+                            
+                            const savedTransaction=await prisma.transaction.create({
+                                data: {
+                                userId,
+                                bankAccountId: bankACCexists.id ,
+                                type: transaction.type,
+                                amount: transaction.amount,
+                                description: transaction.description,
+                                dateTime: new Date(transaction.dateTime),
+                                category: 'UNIDENTIFIED',
+                                categorySource: 'AI',
+                                gmailMessageId: gmailId
+                                }
+                            })
+
+                            io.to(userId).emit('new_transaction', {
+                                transaction: savedTransaction
+                            })
+                            initail.success++
+                            localSuccess++       
+                        }catch (err: any) {
+                            // One transaction failing should not stop the rest
+                            if (err.code === 'P2002') {
+
+                                initail.skipped++
+
+                                console.log(
+                                    `[Sync] Duplicate transaction ignored (${gmailId})`
+                                )
+
+                                continue
+                            }
+                            initail.failed++
+                            localFailed++
+                            console.error(`[Sync] [DATABASE_SAVE] Failed to save transaction for email ${gmailId}: ${err.message}`);
+                            initail.error.push(
+                                `Transaction save failed (${gmailId}): ${err.message}`
+                            )
+                        }
+                    }
+                } )
                 initail.stages!.push({
                     linkedEmail: linkedEmail.emailAddress,
                     stage: 'OLLAMA_PARSING',
                     status: 'SUCCESS',
                     details: `Successfully parsed ${FilteredMail.length} emails.`
                 })
-            } catch (err: any) {
-                console.error(`[Sync] [OLLAMA_PARSING] Ollama communication/parse failed: ${err.message}`);
+
+
+            }catch (err: any) {
+                console.error(`[Sync] Sync failed for email ${linkedEmail.emailAddress}: ${err.message} , in concurrentollama call`);
+                // One linked email failing should not stop other linked emails
+                initail.error.push(
+                    `Sync failed for ${linkedEmail.emailAddress}: ${err.message}`
+                )
                 initail.stages!.push({
                     linkedEmail: linkedEmail.emailAddress,
                     stage: 'OLLAMA_PARSING',
                     status: 'FAILED',
-                    details: `Ollama error: ${err.message}`
+                    details: `failed in parsed ${FilteredMail.length} emails.`
                 })
-                throw err;
-            }
 
-            // Stage 4: DATABASE_SAVE
-            console.log(`[Sync] [DATABASE_SAVE] Starting to save transactions in database...`);
-            let localSuccess = 0;
-            let localFailed = 0;
-            for (const email of FilteredMail){
-                const transaction = parsed.get(email.gmailId)
-                if(!transaction){
-                    initail.skipped++
-                    console.log(`[Sync] [DATABASE_SAVE] Email ${email.gmailId} was not identified by Ollama as a transaction.`);
-                    continue
-                }
-                try{
-                    let bankACCexists = await prisma.bankAccount.findFirst({where:{accountNumber:{endsWith:transaction.accountNumber}}})
-                    if (!bankACCexists){
-                        console.log(`[Sync] [DATABASE_SAVE] Bank account ending with ${transaction.accountNumber} not found. Creating a new bank account record...`);
-                        bankACCexists = await prisma.bankAccount.create({data:{userId,accountNumber:transaction.accountNumber,bankName:transaction.bankName,accountType:'SAVINGS',balance:transaction.balance??0}})
-                    }
-                    await prisma.transaction.create({
-                        data: {
-                        userId,
-                        bankAccountId: bankACCexists.id ,
-                        type: transaction.type,
-                        amount: transaction.amount,
-                        description: transaction.description,
-                        dateTime: new Date(transaction.dateTime),
-                        category: 'UNIDENTIFIED',
-                        categorySource: 'AI',
-                        gmailMessageId: email.gmailId
-                        }
-                    })
-                    if(transaction.balance!==null){
-                        await prisma.bankAccount.update({where:{id:bankACCexists.id},data:{balance:transaction.balance}})
-                    }
+                continue
+            } 
 
-                    initail.success++
-                    localSuccess++
+            
 
-                }catch (err: any) {
-                    // One transaction failing should not stop the rest
-                    initail.failed++
-                    localFailed++
-                    console.error(`[Sync] [DATABASE_SAVE] Failed to save transaction for email ${email.gmailId}: ${err.message}`);
-                    initail.error.push(
-                        `Transaction save failed (${email.gmailId}): ${err.message}`
-                    )
-                }
-            }
             console.log(`[Sync] [DATABASE_SAVE] Saved ${localSuccess} transactions successfully (${localFailed} failed).`);
             initail.stages!.push({
                 linkedEmail: linkedEmail.emailAddress,
@@ -210,6 +225,7 @@ export const syncEmailforUser = async (userId:string):Promise<SyncResult>=>{
                     where: { id: linkedEmail.id },
                     data: { lastSyncedAt: new Date() }
                 })
+
         }catch (err: any) {
             console.error(`[Sync] Sync failed for email ${linkedEmail.emailAddress}: ${err.message}`);
             // One linked email failing should not stop other linked emails
@@ -218,5 +234,12 @@ export const syncEmailforUser = async (userId:string):Promise<SyncResult>=>{
             )
         } 
     }
+
+    io.to(userId).emit('sync_complete', {
+        synced: initail.success,
+        skipped: initail.skipped,
+        failed: initail.failed
+    })
+
     return initail
 }

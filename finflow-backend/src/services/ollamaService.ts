@@ -1,3 +1,5 @@
+import { worker } from "node:cluster"
+
 export interface ParesedTransaction {
     amount: number
     type: 'INCOME' | 'EXPENSE'
@@ -159,7 +161,7 @@ export const single_prompt_call = async (email:string) : Promise<ParesedTransact
         return validated_response
     }catch(err:any){
         console.warn('Single parse failed:', err.message)
-        return null
+        throw err
     }
 }
 
@@ -167,7 +169,7 @@ export const chunk_prompt_call = async (emails:{ email_ID: string, content: stri
     const prompt=chunkPrompt(emails)
     const results = new Map<string,ParesedTransaction|null>()
     try{
-        const parsed = await CallOllama(prompt,2000)
+        const parsed = await CallOllama(prompt,400)
         const items = Array.isArray(parsed)? parsed : parsed.results;
         if (!Array.isArray(items)) throw new Error('Response is not array')
                 if (Array.isArray(items)) {
@@ -175,7 +177,8 @@ export const chunk_prompt_call = async (emails:{ email_ID: string, content: stri
                         if (item.isTransaction === false) {
                             results.set(item.id, null)
                         } else {
-                            results.set(item.id, item)
+                            const validated = is_response_valid(item)
+                            results.set(item.id, validated)
                         }
                     })
                 }
@@ -191,29 +194,36 @@ export const chunk_prompt_call = async (emails:{ email_ID: string, content: stri
     return results
 }
 
-export const concurrentOllamaCall = async (emails:{ email_ID: string, content: string }[]):Promise<Map<string,ParesedTransaction|null>> => {
+export const concurrentOllamaCall = async (emails:{ email_ID: string, content: string }[],onchunkparsed?:(parsed:Map<string,ParesedTransaction|null>)=>Promise<void>):Promise<Map<string,ParesedTransaction|null>> => {
     const results = new Map<string,ParesedTransaction|null>()
 
-    const chunk_size=5
+    const chunk_size=2
     const concurrency =1
     const chunk : { email_ID: string, content: string }[][] =[]
     for(let i=0;i<emails.length;i+=chunk_size){
         chunk.push(emails.slice(i,i+chunk_size))
     }
-    for(let i=0;i<emails.length;i+=concurrency){
-        const chunked_emails=chunk.slice(i,i+concurrency)
-        const concurrentResults = await Promise.allSettled(chunked_emails.map(chunk=>chunk_prompt_call(chunk)))
-        for(const result of concurrentResults){
-            if (result.status==='fulfilled'){
-                result.value.forEach((value,key) => {
-                    results.set(key,value)
-                })
-            }
+    let array_index =0
+    const work= async()=>{
+        while(true){
+            const index=array_index++
+            if (index>=chunk.length) return 
 
-        }
-        if (i + chunk_size < chunk.length) {
-            await new Promise(resolve => setTimeout(resolve, 300))
+            const chunkAtIndex = chunk[index]
+            const parsed = await chunk_prompt_call(chunkAtIndex)
+            
+            parsed.forEach((value,key)=>{
+                results.set(key,value)
+            })
+
+            if(onchunkparsed){
+                await onchunkparsed(parsed)
+            }
         }
     }
+
+    const workers= Array.from({length:Math.min(concurrency,chunk_size)},()=>work())
+    await Promise.all(workers)
     return results
+    
 }
