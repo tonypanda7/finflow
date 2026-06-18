@@ -1,4 +1,4 @@
-import { worker } from "node:cluster"
+import { Category } from "@prisma/client"
 
 export interface ParesedTransaction {
     amount: number
@@ -226,4 +226,35 @@ export const concurrentOllamaCall = async (emails:{ email_ID: string, content: s
     await Promise.all(workers)
     return results
     
+}
+
+export const classifyOllama = async(description:string): Promise<{category:Category,ConfidenceScore:number}|null> =>{
+    const validCategories = ['FOOD','TRANSPORT','SHOPPING','HEALTH','UTILITIES','ENTERTAINMENT','SALARY','INVESTMENT','OTHER','UNIDENTIFIED','TRANSFER']
+    const categoryPrompt = `
+    You are a financial transaction classifier for Indian users.
+    Classify this transaction into exactly one category.
+    Return ONLY valid JSON, no explanation, no markdown.
+
+    Valid categories: ${validCategories.join(', ')}
+
+    Return:
+    {
+    "category": "<one of the valid categories above>",
+    "confidence": <float 0.0 to 1.0>
+    }
+
+    Transaction: "${sanitizeEmailBody(description)}"
+    `
+    try{
+        const result = await CallOllama(categoryPrompt,25)
+        if (!result||!validCategories.includes(result.category)){
+            return null
+        }
+        if (typeof result.confidence!=='number') return null
+
+        return { category : result.category as Category , ConfidenceScore : Math.min(1,Math.max(result.confidence,0))}
+    }catch(err:any){
+        console.warn('[Ollama] Category classification failed:', err.message)
+        return null
+    }
 }

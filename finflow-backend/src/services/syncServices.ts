@@ -2,6 +2,7 @@ import prisma from "./prisma";
 import { concurrentOllamaCall } from "./ollamaService";
 import { fetchBankEmails } from "./gmail";
 import { io } from '../index'
+import { classifyTransaction } from "./classificationServices";
 
 export const isBankTransaction = (emailAddress:string,subject:string):boolean=>{
     const BANK_REGEX = /hdfc|sbi|icici|axis|kotak|yesbank|yes\.bank|indusind|idfc|pnb|baroda|unionbank|canara/i;
@@ -161,6 +162,9 @@ export const syncEmailforUser = async (userId:string):Promise<SyncResult>=>{
                                 }
                             })
 
+                            await classifyTransaction(userId,savedTransaction.id,savedTransaction.description)
+                                .catch(err => console.warn(`[Sync] Classification failed: ${err.message}`))
+                        
                             io.to(userId).emit('new_transaction', {
                                 transaction: savedTransaction
                             })

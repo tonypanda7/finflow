@@ -1,16 +1,19 @@
 import React, { useState, useCallback } from 'react'
-import { View, Text, FlatList, StyleSheet, Alert, TouchableOpacity, ActivityIndicator } from 'react-native'
+import { View, Text, FlatList, StyleSheet, Alert, ActivityIndicator } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
 import { bankAPI } from '../../services/api'
+import BankAccountCard from '../../components/BankAccountCard'
+import EmptyState from '../../components/EmptyState'
+import AmountText from '../../components/AmountText'
 
 export default function AccountsScreen() {
-  const [accounts, setAccounts] = useState([])
+  const [accounts, setAccounts] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
 
   const fetchAccounts = async () => {
     try {
       setLoading(true)
-      const res = await bankAPI.getALL()
+      const res = await bankAPI.getAll()
       setAccounts(res.data.acc || [])
     } catch (error) {
       Alert.alert('Error', 'Failed to retrieve accounts')
@@ -49,45 +52,43 @@ export default function AccountsScreen() {
     )
   }
 
+  const totalBalance = accounts.reduce((sum, acc) => sum + acc.balance, 0)
+
   if (loading && accounts.length === 0) {
     return (
       <View style={styles.loader}>
-        <ActivityIndicator size="large" color="#000" />
+        <ActivityIndicator size="large" color="#6366f1" />
       </View>
     )
   }
 
   return (
     <View style={styles.container}>
+      {accounts.length > 0 && (
+        <View style={styles.summaryCard}>
+          <Text style={styles.summaryLabel}>Total Bank Balance</Text>
+          <AmountText paise={totalBalance} style={styles.summaryBalance} />
+        </View>
+      )}
+
       <FlatList
         data={accounts}
         keyExtractor={(item: any) => item.id}
         refreshing={loading}
         onRefresh={fetchAccounts}
+        contentContainerStyle={styles.listContent}
         ListEmptyComponent={
-          <View style={styles.empty}>
-            <Text style={styles.emptyText}>No accounts connected. Link your Gmail inbox to auto-sync transactions and accounts.</Text>
-          </View>
+          <EmptyState
+            icon="🏦"
+            title="No accounts connected"
+            message="Link your Gmail inbox under Settings to auto-sync transactions and bank accounts."
+          />
         }
         renderItem={({ item }: any) => (
-          <View style={[styles.card, { borderLeftColor: item.color || '#000' }]}>
-            <View style={styles.cardHeader}>
-              <View>
-                <Text style={styles.bankName}>{item.bankName}</Text>
-                <Text style={styles.accountType}>{item.accountType} • ****{item.accountNumber.slice(-4)}</Text>
-              </View>
-              <TouchableOpacity 
-                style={styles.deleteBtn} 
-                onPress={() => handleDeleteAccount(item.id, item.bankName)}
-              >
-                <Text style={styles.deleteText}>Delete</Text>
-              </TouchableOpacity>
-            </View>
-            <View style={styles.cardFooter}>
-              <Text style={styles.balanceLabel}>Balance</Text>
-              <Text style={styles.balance}>₹{(item.balance / 100).toFixed(2)}</Text>
-            </View>
-          </View>
+          <BankAccountCard 
+            account={item} 
+            onDelete={handleDeleteAccount} 
+          />
         )}
       />
     </View>
@@ -95,17 +96,44 @@ export default function AccountsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f9f9f9', padding: 16 },
-  loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  empty: { padding: 40, alignItems: 'center', marginTop: 40 },
-  emptyText: { textAlign: 'center', color: '#888', lineHeight: 20 },
-  card: { backgroundColor: '#fff', borderRadius: 12, padding: 16, marginBottom: 12, borderLeftWidth: 6, borderWidth: 1, borderColor: '#eee' },
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  bankName: { fontSize: 18, fontWeight: '700' },
-  accountType: { fontSize: 12, color: '#666', marginTop: 4 },
-  deleteBtn: { padding: 6, backgroundColor: '#ffebee', borderRadius: 6 },
-  deleteText: { color: '#c62828', fontSize: 12, fontWeight: '600' },
-  cardFooter: { marginTop: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  balanceLabel: { fontSize: 13, color: '#888' },
-  balance: { fontSize: 20, fontWeight: '700' }
+  container: { 
+    flex: 1, 
+    backgroundColor: '#f8fafc',
+  },
+  loader: { 
+    flex: 1, 
+    justifyContent: 'center', 
+    alignItems: 'center',
+    backgroundColor: '#f8fafc',
+  },
+  summaryCard: {
+    backgroundColor: '#0f172a',
+    margin: 16,
+    marginBottom: 8,
+    padding: 20,
+    borderRadius: 16,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  summaryLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#94a3b8',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+    marginBottom: 4,
+  },
+  summaryBalance: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  listContent: {
+    padding: 16,
+    paddingTop: 8,
+    paddingBottom: 32,
+  },
 })

@@ -12,6 +12,13 @@ datasource db {
   provider = "postgresql"
 }
 
+enum IdentifierType {
+  UPI_MERCHANT
+  UPI_PERSON
+  MERCHANT_NAME
+  REFERENCE
+}
+
 enum TransactionType {
   INCOME
   EXPENSE
@@ -41,6 +48,7 @@ enum Category {
   INVESTMENT
   OTHER
   UNIDENTIFIED
+  TRANSFER
 }
 
 enum CategorySource {
@@ -63,7 +71,8 @@ model User {
   currency    String    @default("INR")
   isVerified  Boolean   @default(false)
   createdAt   DateTime  @default(now())
-
+  dailyReviewTime String?  // "HH:MM" e.g. "21:00"
+  
   // Relations
   transactions  Transaction[]
   bankAccounts  BankAccount[]
@@ -71,6 +80,7 @@ model User {
   goals         Goal[]
   bills         Bill[]
   linkedEmails  LinkedEmail[]
+  categoryHistory  UserCategoryHistory[]
 }
 
 model BankAccount {
@@ -106,6 +116,8 @@ model Transaction {
   dateTime            DateTime
   createdAt           DateTime        @default(now())
   gmailMessageId      String?         @unique   // ← add this line
+  needsReview    Boolean  @default(false)
+  reviewReason   String?
 
 
   // Relations
@@ -116,6 +128,7 @@ model Transaction {
   @@index([dateTime])
   @@index([type])
   @@index([category])
+  @@index([needsReview])
 }
 
 model Budget {
@@ -165,6 +178,22 @@ model Bill {
   @@index([userId])
 }
 
+model UserCategoryHistory {
+  id             String         @id @default(uuid())
+  userId         String
+  identifier     String
+  identifierType IdentifierType
+  category       Category
+  source         CategorySource
+  useCount       Int            @default(1)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id])
+
+  @@unique([userId, identifier])
+  @@index([userId])
+}
 
 
 model LinkedEmail {

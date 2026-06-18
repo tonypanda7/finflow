@@ -7,7 +7,7 @@ import authRoutes from './routes/auth'
 import transactionRoutes from './routes/transactionRoutes'
 import bankRoutes from './routes/bank'
 import linkedEmailRoutes from './routes/linkedEmail'
-import { StartEmailSnyc } from './jobs/emailSyncJobs'
+import { StartEmailSnyc,StartReviewNotification} from './jobs/emailSyncJobs'
 import { Server } from 'socket.io'
 
 const app = express()
@@ -40,6 +40,7 @@ app.use('/api/transaction', transactionRoutes)
 app.use('/api/bankaccounts', bankRoutes)
 app.use('/api/linked-emails', linkedEmailRoutes)
 StartEmailSnyc()
+StartReviewNotification()
 
 app.get('/', (req, res) => {
     res.json({ message: "finflow api started" })

@@ -1,23 +1,38 @@
 import React, { useState, useEffect } from 'react'
 import { View, Text, TextInput, StyleSheet, TouchableOpacity, Alert, ActivityIndicator, ScrollView } from 'react-native'
 import { bankAPI, transactionAPI } from '../../services/api'
+import AmountText from '../../components/AmountText'
+
+const CATEGORIES = [
+  { label: '🍔 Food', value: 'FOOD' },
+  { label: '🚗 Transport', value: 'TRANSPORT' },
+  { label: '🛍️ Shopping', value: 'SHOPPING' },
+  { label: '💊 Health', value: 'HEALTH' },
+  { label: '💡 Utilities', value: 'UTILITIES' },
+  { label: '🎬 Entertainment', value: 'ENTERTAINMENT' },
+  { label: '💰 Salary', value: 'SALARY' },
+  { label: '📈 Investment', value: 'INVESTMENT' },
+  { label: '🔄 Transfer', value: 'TRANSFER' },
+  { label: '📦 Other', value: 'OTHER' },
+]
 
 export default function AddTransactionScreen({ navigation }: any) {
   const [loading, setLoading] = useState(false)
-  const [accounts, setAccounts] = useState([])
+  const [accounts, setAccounts] = useState<any[]>([])
   const [loadingAccounts, setLoadingAccounts] = useState(true)
 
   // Form State
   const [amount, setAmount] = useState('')
   const [description, setDescription] = useState('')
-  const [type, setType] = useState('EXPENSE')
+  const [type, setType] = useState<'EXPENSE' | 'INCOME' | 'TRANSFER'>('EXPENSE')
   const [bankAccountId, setBankAccountId] = useState('')
+  const [category, setCategory] = useState('OTHER')
   const [note, setNote] = useState('')
 
   useEffect(() => {
     const fetchAccounts = async () => {
       try {
-        const res = await bankAPI.getALL()
+        const res = await bankAPI.getAll()
         const fetchedAccounts = res.data.acc || []
         setAccounts(fetchedAccounts)
         if (fetchedAccounts.length > 0) {
@@ -49,11 +64,10 @@ export default function AddTransactionScreen({ navigation }: any) {
 
     try {
       setLoading(true)
-      
-      // Convert floating value to backend integer cents (e.g., ₹10.50 => 1050)
       const amountInCents = Math.round(numericAmount * 100)
 
-      await transactionAPI.add({
+      // 1. Create the base transaction
+      const res = await transactionAPI.add({
         bankAccountId,
         type,
         amount: amountInCents,
@@ -61,6 +75,18 @@ export default function AddTransactionScreen({ navigation }: any) {
         dateTime: new Date().toISOString(),
         note: note.trim() || undefined
       })
+
+      // 2. Update category if custom category is selected
+      const createdTx = res.data.Transaction
+      if (createdTx && createdTx.id && category !== 'UNIDENTIFIED') {
+        try {
+          await transactionAPI.edit(createdTx.id, {
+            category
+          })
+        } catch (catErr) {
+          console.error('Failed to set manual category, transaction saved anyway:', catErr)
+        }
+      }
 
       Alert.alert('Success', 'Transaction logged successfully!')
       navigation.goBack()
@@ -71,32 +97,43 @@ export default function AddTransactionScreen({ navigation }: any) {
     }
   }
 
+  const previewPaise = Math.round((parseFloat(amount) || 0) * 100)
+
   if (loadingAccounts) {
     return (
       <View style={styles.centered}>
-        <ActivityIndicator size="large" color="#000" />
+        <ActivityIndicator size="large" color="#6366f1" />
       </View>
     )
   }
 
   return (
-    <ScrollView style={styles.container}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
+      {/* Transaction Type Picker */}
       <Text style={styles.label}>Transaction Type</Text>
       <View style={styles.toggleRow}>
-        {['EXPENSE', 'INCOME', 'TRANSFER'].map((t) => (
+        {(['EXPENSE', 'INCOME', 'TRANSFER'] as const).map((t) => (
           <TouchableOpacity
             key={t}
             style={[styles.toggleBtn, type === t && styles.activeToggle]}
-            onPress={() => setType(t)}
+            onPress={() => {
+              setType(t)
+              if (t === 'INCOME') setCategory('SALARY')
+              else if (t === 'TRANSFER') setCategory('TRANSFER')
+              else setCategory('OTHER')
+            }}
           >
             <Text style={[styles.toggleText, type === t && styles.activeToggleText]}>{t}</Text>
           </TouchableOpacity>
         ))}
       </View>
 
+      {/* Account Selector */}
       <Text style={styles.label}>Select Bank Account</Text>
       {accounts.length === 0 ? (
-        <Text style={styles.warningText}>⚠️ No accounts found. Link your Gmail to retrieve accounts.</Text>
+        <View style={styles.warningContainer}>
+          <Text style={styles.warningText}>⚠️ No bank accounts found. Please link an account first.</Text>
+        </View>
       ) : (
         <View style={styles.accountSelector}>
           {accounts.map((acc: any) => (
@@ -108,22 +145,37 @@ export default function AddTransactionScreen({ navigation }: any) {
               ]}
               onPress={() => setBankAccountId(acc.id)}
             >
-              <Text style={styles.optionText}>{acc.bankName} (****{acc.accountNumber.slice(-4)})</Text>
-              <Text style={styles.optionSub}>Balance: ₹{(acc.balance / 100).toFixed(2)}</Text>
+              <View style={styles.optionHeader}>
+                <Text style={styles.optionText}>{acc.bankName}</Text>
+                <Text style={styles.optionSub}>•••• {acc.accountNumber.slice(-4)}</Text>
+              </View>
+              <Text style={styles.optionBalance}>
+                Balance: ₹{(acc.balance / 100).toFixed(2)}
+              </Text>
             </TouchableOpacity>
           ))}
         </View>
       )}
 
+      {/* Amount Input */}
       <Text style={styles.label}>Amount (₹)</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="0.00"
-        keyboardType="decimal-pad"
-        value={amount}
-        onChangeText={setAmount}
-      />
+      <View style={styles.amountInputContainer}>
+        <TextInput
+          style={styles.input}
+          placeholder="0.00"
+          keyboardType="decimal-pad"
+          value={amount}
+          onChangeText={setAmount}
+        />
+        {previewPaise > 0 && (
+          <View style={styles.previewContainer}>
+            <Text style={styles.previewLabel}>Preview: </Text>
+            <AmountText paise={previewPaise} type={type} showSign />
+          </View>
+        )}
+      </View>
 
+      {/* Description Input */}
       <Text style={styles.label}>Description</Text>
       <TextInput
         style={styles.input}
@@ -132,17 +184,41 @@ export default function AddTransactionScreen({ navigation }: any) {
         onChangeText={setDescription}
       />
 
+      {/* Category Selection */}
+      <Text style={styles.label}>Category</Text>
+      <View style={styles.categoriesGrid}>
+        {CATEGORIES.map((cat) => (
+          <TouchableOpacity
+            key={cat.value}
+            style={[
+              styles.categoryChip,
+              category === cat.value && styles.activeCategoryChip
+            ]}
+            onPress={() => setCategory(cat.value)}
+          >
+            <Text style={[
+              styles.categoryChipText,
+              category === cat.value && styles.activeCategoryChipText
+            ]}>
+              {cat.label}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      {/* Notes Input */}
       <Text style={styles.label}>Notes (Optional)</Text>
       <TextInput
-        style={[styles.input, { height: 80 }]}
+        style={[styles.input, { height: 80, textAlignVertical: 'top' }]}
         placeholder="Add details..."
         multiline
         value={note}
         onChangeText={setNote}
       />
 
+      {/* Submit Button */}
       <TouchableOpacity 
-        style={[styles.submitBtn, accounts.length === 0 && styles.disabledBtn]} 
+        style={[styles.submitBtn, (accounts.length === 0 || loading) && styles.disabledBtn]} 
         onPress={handleSubmit}
         disabled={loading || accounts.length === 0}
       >
@@ -157,22 +233,166 @@ export default function AddTransactionScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff', padding: 16 },
-  centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  label: { fontSize: 14, fontWeight: '700', color: '#333', marginTop: 16, marginBottom: 8 },
-  toggleRow: { flexDirection: 'row', gap: 8 },
-  toggleBtn: { flex: 1, padding: 12, backgroundColor: '#f0f0f0', borderRadius: 8, alignItems: 'center' },
-  activeToggle: { backgroundColor: '#000' },
-  toggleText: { fontSize: 13, fontWeight: '600', color: '#555' },
-  activeToggleText: { color: '#fff' },
-  accountSelector: { borderWidth: 1, borderColor: '#eee', borderRadius: 8, overflow: 'hidden' },
-  accountOption: { padding: 12, borderBottomWidth: 1, borderBottomColor: '#eee', backgroundColor: '#fcfcfc' },
-  selectedOption: { backgroundColor: '#f0f4ff', borderLeftWidth: 4, borderLeftColor: '#0066cc' },
-  optionText: { fontWeight: '600', fontSize: 14 },
-  optionSub: { fontSize: 12, color: '#666', marginTop: 2 },
-  warningText: { color: '#c62828', fontSize: 12 },
-  input: { borderWidth: 1, borderColor: '#ddd', borderRadius: 8, padding: 12, fontSize: 15, backgroundColor: '#fafafa' },
-  submitBtn: { backgroundColor: '#000', borderRadius: 8, padding: 16, alignItems: 'center', marginVertical: 32 },
-  disabledBtn: { backgroundColor: '#aaa' },
-  submitBtnText: { color: '#fff', fontWeight: '600', fontSize: 16 }
+  container: { 
+    flex: 1, 
+    backgroundColor: '#f8fafc',
+  },
+  scrollContent: {
+    padding: 16,
+    paddingBottom: 40,
+  },
+  centered: { 
+    flex: 1, 
+    justifyContent: 'center', 
+    alignItems: 'center',
+    backgroundColor: '#f8fafc',
+  },
+  label: { 
+    fontSize: 14, 
+    fontWeight: '700', 
+    color: '#0f172a', 
+    marginTop: 18, 
+    marginBottom: 8,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  toggleRow: { 
+    flexDirection: 'row', 
+    gap: 8,
+  },
+  toggleBtn: { 
+    flex: 1, 
+    padding: 14, 
+    backgroundColor: '#ffffff', 
+    borderRadius: 12, 
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  activeToggle: { 
+    backgroundColor: '#0f172a',
+    borderColor: '#0f172a',
+  },
+  toggleText: { 
+    fontSize: 13, 
+    fontWeight: '600', 
+    color: '#475569',
+  },
+  activeToggleText: { 
+    color: '#ffffff',
+  },
+  accountSelector: { 
+    backgroundColor: '#ffffff',
+    borderWidth: 1, 
+    borderColor: '#e2e8f0', 
+    borderRadius: 12, 
+    overflow: 'hidden',
+  },
+  accountOption: { 
+    padding: 14, 
+    borderBottomWidth: 1, 
+    borderBottomColor: '#f1f5f9', 
+  },
+  selectedOption: { 
+    backgroundColor: '#f0f4ff', 
+    borderLeftWidth: 4, 
+    borderLeftColor: '#6366f1', 
+  },
+  optionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  optionText: { 
+    fontWeight: '600', 
+    fontSize: 14,
+    color: '#0f172a',
+  },
+  optionSub: { 
+    fontSize: 12, 
+    color: '#64748b', 
+  },
+  optionBalance: { 
+    fontSize: 12, 
+    color: '#64748b', 
+  },
+  warningContainer: {
+    backgroundColor: '#fff1f2',
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#ffe4e6',
+  },
+  warningText: { 
+    color: '#e11d48', 
+    fontSize: 13, 
+    fontWeight: '500',
+  },
+  input: { 
+    borderWidth: 1, 
+    borderColor: '#e2e8f0', 
+    borderRadius: 12, 
+    padding: 14, 
+    fontSize: 15, 
+    backgroundColor: '#ffffff',
+    color: '#0f172a',
+  },
+  amountInputContainer: {
+    gap: 8,
+  },
+  previewContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 4,
+  },
+  previewLabel: {
+    fontSize: 13,
+    color: '#64748b',
+  },
+  categoriesGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  categoryChip: {
+    backgroundColor: '#ffffff',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 99,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  activeCategoryChip: {
+    backgroundColor: '#e0e7ff',
+    borderColor: '#6366f1',
+  },
+  categoryChipText: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#475569',
+  },
+  activeCategoryChipText: {
+    color: '#4f46e5',
+    fontWeight: '600',
+  },
+  submitBtn: { 
+    backgroundColor: '#0f172a', 
+    borderRadius: 12, 
+    padding: 16, 
+    alignItems: 'center', 
+    marginTop: 32,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  disabledBtn: { 
+    backgroundColor: '#cbd5e1', 
+  },
+  submitBtnText: { 
+    color: '#ffffff', 
+    fontWeight: '600', 
+    fontSize: 16,
+  },
 })

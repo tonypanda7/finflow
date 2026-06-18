@@ -32,7 +32,7 @@ export const viewTransactions = async (req:authReq,res:Response)=>{
         const userId = req.userId!
         const limit =20
         const page = parseInt(req.query.page as string) || 1
-        const Transaction=await getTransactions(userId,limit,page-1)
+        const Transaction=await getTransactions(userId,limit,(page-1)*limit)
         res.status(200).json({
             Transaction,page,limit
         })

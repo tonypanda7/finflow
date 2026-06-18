@@ -1,6 +1,7 @@
 import cron from 'node-cron'
 import prisma from '../services/prisma'
 import { syncEmailforUser } from '../services/syncServices'
+import { io } from '../index'
 
 const batch_size=5
 
@@ -32,4 +33,29 @@ export const StartEmailSnyc = ()=>{
         )
     })
 
+}
+
+export const StartReviewNotification = ()=>{
+    cron.schedule('* * * * *',async()=>{
+        const now = new Date()
+        const hour = String(now.getHours()).padStart(2,'0')
+        const min = String(now.getMinutes()).padStart(2,'0')
+        const time = `${hour}:${min}`
+
+        const users = await prisma.user.findMany({where:{dailyReviewTime:time},select:{id:true}})
+
+        for (const {id:userId} of users ){
+            const count = await prisma.transaction.count({where:{userId,needsReview:true}})
+
+            if (count === 0) continue
+
+        // Emit via Socket.io — React Native listens for this event
+        io.to(userId).emit('review_reminder', {
+            count,
+            message: `You have ${count} transaction${count > 1 ? 's' : ''} to review`
+        })
+
+        console.log(`[Review] Sent review reminder to ${userId} — ${count} pending`)
+        }
+    })
 }

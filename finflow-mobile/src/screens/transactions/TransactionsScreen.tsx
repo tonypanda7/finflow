@@ -1,9 +1,10 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react'
 import { View, Text, FlatList, StyleSheet, TouchableOpacity, Alert, ActivityIndicator } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
-import { transactionAPI } from '../../services/api'
+import { transactionAPI, emailAPI } from '../../services/api'
 import { connectSocket, getSocket } from '../../services/Socket'
-import { emailAPI } from '../../services/api'
+import TransactionCard from '../../components/TransactionCard'
+import EmptyState from '../../components/EmptyState'
 
 export default function TransactionsScreen() {
   const [transactions, setTransactions] = useState<any[]>([])
@@ -37,6 +38,7 @@ export default function TransactionsScreen() {
         if (skipped > 0) message += `\n⏭ ${skipped} skipped`
         if (failed > 0) message += `\n❌ ${failed} failed`
         Alert.alert('Sync Complete', message)
+        fetchTransactions(1, true) // Refresh list
       })
     }).catch(err => {
       console.error('Socket connection failed:', err)
@@ -130,22 +132,24 @@ export default function TransactionsScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Sync Button */}
-      <TouchableOpacity
-        style={[styles.syncBtn, syncing && styles.syncBtnDisabled]}
-        onPress={handleSync}
-        disabled={syncing}
-        activeOpacity={0.7}
-      >
-        {syncing ? (
-          <View style={styles.syncBtnContent}>
-            <ActivityIndicator size="small" color="#fff" style={{ marginRight: 8 }} />
-            <Text style={styles.syncText}>Syncing…</Text>
-          </View>
-        ) : (
-          <Text style={styles.syncText}>🔄 Sync Now</Text>
-        )}
-      </TouchableOpacity>
+      {/* Sync Banner */}
+      <View style={styles.syncContainer}>
+        <TouchableOpacity
+          style={[styles.syncBtn, syncing && styles.syncBtnDisabled]}
+          onPress={handleSync}
+          disabled={syncing}
+          activeOpacity={0.7}
+        >
+          {syncing ? (
+            <View style={styles.syncBtnContent}>
+              <ActivityIndicator size="small" color="#fff" style={{ marginRight: 8 }} />
+              <Text style={styles.syncText}>Syncing Transactions...</Text>
+            </View>
+          ) : (
+            <Text style={styles.syncText}>🔄 Sync with Gmail</Text>
+          )}
+        </TouchableOpacity>
+      </View>
 
       <FlatList
         data={transactions}
@@ -154,48 +158,25 @@ export default function TransactionsScreen() {
         onRefresh={() => fetchTransactions(1, true)}
         onEndReached={loadMore}
         onEndReachedThreshold={0.3}
+        contentContainerStyle={styles.listContent}
         ListEmptyComponent={
           !loading ? (
-            <View style={styles.empty}>
-              <Text style={styles.emptyText}>No transactions found.</Text>
-            </View>
-          ):null
+            <EmptyState
+              icon="💸"
+              title="No transactions found"
+              message="Sync your emails or add transactions manually to start tracking your finances."
+            />
+          ) : null
         }
         renderItem={({ item }: any) => (
-          <View style={styles.row}>
-            <View style={styles.left}>
-              <Text style={styles.description}>{item.description}</Text>
-              <Text style={styles.meta}>
-                {item.bankAccount?.bankName} • {new Date(item.dateTime).toLocaleDateString()}
-              </Text>
-              <View style={styles.badges}>
-                <View style={styles.categoryBadge}>
-                  <Text style={styles.badgeText}>{item.category}</Text>
-                </View>
-                {item.categorySource === 'AI' && (
-                  <View style={[styles.categoryBadge, { backgroundColor: '#e3f2fd' }]}>
-                    <Text style={[styles.badgeText, { color: '#1565c0' }]}>🤖 AI</Text>
-                  </View>
-                )}
-              </View>
-              {item.note ? <Text style={styles.note}>Note: {item.note}</Text> : null}
-            </View>
-            <View style={styles.right}>
-              <Text style={[
-                styles.amount,
-                { color: item.type === 'INCOME' ? '#2e7d32' : '#000' }
-              ]}>
-                {item.type === 'INCOME' ? '+' : '-'} ₹{(item.amount / 100).toFixed(2)}
-              </Text>
-              <TouchableOpacity style={styles.deleteBtn} onPress={() => handleDelete(item.id)}>
-                <Text style={styles.deleteText}>Delete</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
+          <TransactionCard 
+            transaction={item} 
+            onDelete={handleDelete} 
+          />
         )}
         ListFooterComponent={
           loading && page > 1 ? (
-            <ActivityIndicator style={styles.footerLoader} size="small" color="#000" />
+            <ActivityIndicator style={styles.footerLoader} size="small" color="#6366f1" />
           ) : null
         }
       />
@@ -204,36 +185,45 @@ export default function TransactionsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f9f9f9', padding: 16 },
-  empty: { padding: 40, alignItems: 'center' },
-  emptyText: { color: '#888' },
-  row: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: '#fff', padding: 16, borderRadius: 12, marginBottom: 8, borderWidth: 1, borderColor: '#eee' },
-  left: { flex: 1, paddingRight: 8 },
-  right: { alignItems: 'flex-end', justifyContent: 'space-between' },
-  description: { fontSize: 16, fontWeight: '700' },
-  meta: { fontSize: 12, color: '#888', marginTop: 4 },
-  note: { fontSize: 12, color: '#555', fontStyle: 'italic', marginTop: 6 },
-  badges: { flexDirection: 'row', gap: 6, marginTop: 6 },
-  categoryBadge: { backgroundColor: '#f0f0f0', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-  badgeText: { fontSize: 10, fontWeight: '600', color: '#555' },
-  amount: { fontSize: 16, fontWeight: '700' },
-  deleteBtn: { marginTop: 12, padding: 6, backgroundColor: '#ffebee', borderRadius: 6 },
-  deleteText: { color: '#c62828', fontSize: 11, fontWeight: '600' },
-  footerLoader: { padding: 12 },
+  container: { 
+    flex: 1, 
+    backgroundColor: '#f8fafc',
+  },
+  syncContainer: {
+    padding: 16,
+    paddingBottom: 8,
+  },
   syncBtn: {
-    backgroundColor: '#1565c0',
-    borderRadius: 10,
+    backgroundColor: '#6366f1',
+    borderRadius: 12,
     padding: 14,
     alignItems: 'center',
-    marginBottom: 12,
+    justifyContent: 'center',
+    shadowColor: '#6366f1',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
   },
   syncBtnDisabled: {
-    backgroundColor: '#78909c',
+    backgroundColor: '#94a3b8',
   },
   syncBtnContent: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  syncText: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  syncText: { 
+    color: '#ffffff', 
+    fontSize: 15, 
+    fontWeight: '700',
+  },
+  listContent: {
+    padding: 16,
+    paddingTop: 8,
+    paddingBottom: 32,
+  },
+  footerLoader: { 
+    padding: 16,
+  },
 })
