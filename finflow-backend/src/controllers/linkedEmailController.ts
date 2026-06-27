@@ -3,7 +3,7 @@ import { authReq } from "../middleware/authMiddleware";
 import { saveLinkedEmail,setPrimaryEmail,getLinkedEmails,existing,updateAcesstoken } from "../services/linkedEmailServices";
 import { getGmailOAuthUrl,exchangeCodeForTokens,getGmailAddress } from "../services/gmail";
 import  Jwt  from "jsonwebtoken";
-import { syncEmailforUser } from '../services/syncServices'
+import { syncEmailforUser } from '../services/SyncServices'
 
 
 export const connectGmail=(req:authReq,res:Response)=>{

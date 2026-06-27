@@ -1,7 +1,7 @@
-import { CategorySource } from "@prisma/client";
 import { protect,authReq } from "../middleware/authMiddleware";
 import { createTransaction,getTransactions,getOneTransaction,editTransaction,deleteTransaction } from "../services/transactionService";
 import { Response } from "express";
+import { getGoalImpactWarning } from "../services/goalService";
 
 export const addTransaction = async (req:authReq,res:Response)=>{
     try{
@@ -21,7 +21,10 @@ export const addTransaction = async (req:authReq,res:Response)=>{
             return res.status(400).json({message:"Invalid Amount"})
         }
         const Transaction = await createTransaction(userId,bankAccountId,type,amount,description,new Date(dateTime),note)
-        return res.status(200).json({message:"Transaction added",Transaction})
+        const goalWarnings = Transaction.type === 'EXPENSE'
+          ? await getGoalImpactWarning(userId, Transaction.amount).catch(() => [])
+          : []
+        return res.status(201).json({message:"Transaction added",Transaction,goalWarnings})
     }catch(error){
         return res.status(500).json({message:"Server Error!!!",error})
     }

@@ -59,7 +59,7 @@ export const removeAccount = async (req:authReq,res:Response)=>{
             return res.status(400).json({message:"Account does not exist!"})
         }
         const hasTransaction = await accountHasTransactions(id)
-        if (!hasTransaction){
+        if (hasTransaction){
             return res.status(400).json({message:"Cannot delete account with existing transactions. Delete all transactions first."})
         }
         await deleteAcc(userId,id)

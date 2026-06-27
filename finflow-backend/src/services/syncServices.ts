@@ -3,6 +3,7 @@ import { concurrentOllamaCall } from "./ollamaService";
 import { fetchBankEmails } from "./gmail";
 import { io } from '../index'
 import { classifyTransaction } from "./classificationServices";
+import { createTransactionHash } from './transactionHashService'
 
 export const isBankTransaction = (emailAddress:string,subject:string):boolean=>{
     const BANK_REGEX = /hdfc|sbi|icici|axis|kotak|yesbank|yes\.bank|indusind|idfc|pnb|baroda|unionbank|canara/i;
@@ -158,7 +159,8 @@ export const syncEmailforUser = async (userId:string):Promise<SyncResult>=>{
                                 dateTime: new Date(transaction.dateTime),
                                 category: 'UNIDENTIFIED',
                                 categorySource: 'AI',
-                                gmailMessageId: gmailId
+                                gmailMessageId: gmailId,
+                                transactionHash:createTransactionHash(userId,transaction.accountNumber,transaction.amount,transaction.type,new Date(transaction.dateTime))
                                 }
                             })
 

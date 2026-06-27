@@ -37,6 +37,12 @@ enum AccountType {
   CREDIT
 }
 
+enum TransactionSource {
+  EMAIL
+  SMS
+  MANUAL
+}
+
 enum Category {
   FOOD
   TRANSPORT
@@ -81,6 +87,9 @@ model User {
   bills         Bill[]
   linkedEmails  LinkedEmail[]
   categoryHistory  UserCategoryHistory[]
+  goalContributions GoalContribution[]
+  importedSms  ImportedSms[]
+
 }
 
 model BankAccount {
@@ -118,6 +127,8 @@ model Transaction {
   gmailMessageId      String?         @unique   // ← add this line
   needsReview    Boolean  @default(false)
   reviewReason   String?
+  source            TransactionSource @default(MANUAL)
+  transactionHash   String?           @unique
 
 
   // Relations
@@ -155,9 +166,14 @@ model Goal {
   savedAmount   Int       @default(0)
   deadline      DateTime?
   createdAt     DateTime  @default(now())
+  emoji        String    @default("🎯")
+  description  String?
+  isCompleted  Boolean   @default(false)
+  completedAt  DateTime?
 
   // Relations
   user  User  @relation(fields: [userId], references: [id])
+  contributions GoalContribution[]
 
   @@index([userId])
 }
@@ -171,6 +187,10 @@ model Bill {
   frequency   BillFrequency
   isPaid      Boolean       @default(false)
   createdAt   DateTime      @default(now())
+  description  String?
+  reminderDays Int      @default(3)
+  lastPaidAt   DateTime?
+  reminderSent Boolean  @default(false)
 
   // Relations
   user  User  @relation(fields: [userId], references: [id])
@@ -212,4 +232,31 @@ model LinkedEmail {
 
   @@index([userId])
   @@unique([userId, emailAddress])
+}
+
+model GoalContribution {
+  id        String   @id @default(uuid())
+  goalId    String
+  userId    String
+  amount    Int
+  note      String?
+  createdAt DateTime @default(now())
+
+  goal Goal @relation(fields: [goalId], references: [id])
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([goalId])
+  @@index([userId])
+}
+
+model ImportedSms {
+  id        String   @id @default(uuid())
+  userId    String
+  smsId     String   // device SMS ID
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, smsId])
+  @@index([userId])
 }

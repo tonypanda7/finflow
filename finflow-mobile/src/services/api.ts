@@ -58,3 +58,37 @@ export const emailAPI = {
   sync:        ()          => api.post('/api/linked-emails/sync'),
   triggerSync: ()          => api.post('/api/linked-emails/sync'),
 }
+
+// ─── Analytics ────────────────────────────────────────────────────────────────
+export const analyticsAPI = {
+  daily:      ()               => api.get('/api/analytics/daily'),
+  categories: (month?: string) => api.get(`/api/analytics/categories${month ? `?month=${month}` : ''}`),
+  monthly:    ()               => api.get('/api/analytics/monthly'),
+  summary:    ()               => api.get('/api/analytics/summary'),
+}
+
+// ─── Goals ────────────────────────────────────────────────────────────────────
+export const goalAPI = {
+  getAll:     ()                                           => api.get('/api/goals'),
+  getOne:     (id: string)                                 => api.get(`/api/goals/${id}`),
+  create:     (data: object)                               => api.post('/api/goals', data),
+  update:     (id: string, data: object)                   => api.put(`/api/goals/${id}`, data),
+  delete:     (id: string)                                 => api.delete(`/api/goals/${id}`),
+  contribute: (id: string, amount: number, note?: string)  => api.post(`/api/goals/${id}/contribute`, { amount, note }),
+}
+
+// ─── Bills ────────────────────────────────────────────────────────────────────
+export const billAPI = {
+  getAll:    ()                                    => api.get('/api/bills'),
+  calendar:  (year: number, month: number)         => api.get(`/api/bills/calendar?year=${year}&month=${month}`),
+  create:    (data: object)                        => api.post('/api/bills', data),
+  update:    (id: string, data: object)            => api.put(`/api/bills/${id}`, data),
+  pay:       (id: string)                          => api.post(`/api/bills/${id}/pay`),
+  delete:    (id: string)                          => api.delete(`/api/bills/${id}`),
+}
+
+// ─── User ─────────────────────────────────────────────────────────────────────
+export const userAPI = {
+  getProfile:     ()                              => api.get('/api/user/profile'),
+  updateSettings: (dailyReviewTime: string|null)  => api.put('/api/user/settings', { dailyReviewTime }),
+}

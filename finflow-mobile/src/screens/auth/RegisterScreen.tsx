@@ -24,6 +24,7 @@ export default function RegisterScreen({ navigation }: any) {
     try {
       setLoading(true)
       await register(name, email, password)
+      navigation.navigate('SetupReviewTime')
     } catch (err: any) {
       Alert.alert('Error', err.response?.data?.message || 'Registration failed')
     } finally {

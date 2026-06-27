@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react'
 import * as SecureStore from 'expo-secure-store'
-import { authAPI } from '../services/api'
+import { authAPI, api } from '../services/api'
 
 interface User {
   id: string
@@ -69,6 +69,21 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     setToken(null)
     setUser(null)
   }
+
+  useEffect(() => {
+    const interceptor = api.interceptors.response.use(
+      (response) => response,
+      async (error) => {
+        if (error.response && error.response.status === 401) {
+          await signOut()
+        }
+        return Promise.reject(error)
+      }
+    )
+    return () => {
+      api.interceptors.response.eject(interceptor)
+    }
+  }, [])
 
   // Use React.createElement to avoid JSX tags inside a non-JSX .ts file extension
   return React.createElement(

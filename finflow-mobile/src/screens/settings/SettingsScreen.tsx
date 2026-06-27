@@ -49,13 +49,17 @@ export default function SettingsScreen({ navigation }: any) {
       {/* Account Settings Section */}
       <Text style={styles.sectionHeader}>Account Configuration</Text>
       <View style={styles.section}>
-        <View style={styles.settingRow}>
+        <TouchableOpacity 
+          style={styles.settingRow}
+          onPress={() => navigation.navigate('SetupReviewTime')}
+          activeOpacity={0.7}
+        >
           <View>
             <Text style={styles.settingLabel}>Daily Review Time</Text>
             <Text style={styles.settingSub}>When you get notified to check transactions</Text>
           </View>
           <Text style={styles.settingValue}>{dailyReviewTime}</Text>
-        </View>
+        </TouchableOpacity>
 
         <TouchableOpacity 
           style={styles.settingRow} 

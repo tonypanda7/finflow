@@ -1,6 +1,6 @@
 import cron from 'node-cron'
 import prisma from '../services/prisma'
-import { syncEmailforUser } from '../services/syncServices'
+import { syncEmailforUser } from '../services/SyncServices'
 import { io } from '../index'
 
 const batch_size=5
@@ -58,4 +58,49 @@ export const StartReviewNotification = ()=>{
         console.log(`[Review] Sent review reminder to ${userId} — ${count} pending`)
         }
     })
+}
+
+export const StartBillReminders = () => {
+  // Runs every day at 9 AM
+  cron.schedule('0 9 * * *', async () => {
+    console.log('[Bills] Running bill reminder check...')
+
+    const now      = new Date()
+    const in3Days  = new Date()
+    in3Days.setDate(in3Days.getDate() + 3)
+
+    // Find all unpaid bills due within next 3 days (per each bill's reminderDays setting)
+    const bills = await prisma.bill.findMany({
+      where: {
+        isPaid:       false,
+        reminderSent: false,
+        dueDate:      { lte: in3Days, gte: now }
+      },
+      include: { user: { select: { id: true } } }
+    })
+
+    for (const bill of bills) {
+      const msUntilDue = bill.dueDate.getTime() - now.getTime()
+      const daysUntil  = Math.ceil(msUntilDue / (1000 * 60 * 60 * 24))
+
+      if (daysUntil > bill.reminderDays) continue
+
+      io.to(bill.user.id).emit('bill_reminder', {
+        billId:  bill.id,
+        name:    bill.name,
+        amount:  bill.amount,
+        dueDate: bill.dueDate,
+        daysUntil,
+        message: `Your bill "${bill.name}" is due in ${daysUntil} day${daysUntil !== 1 ? 's' : ''}`
+      })
+
+      // Mark reminder as sent so we don't spam
+      await prisma.bill.update({
+        where: { id: bill.id },
+        data:  { reminderSent: true }
+      })
+    }
+
+    console.log(`[Bills] Sent reminders for ${bills.length} bills`)
+  })
 }
