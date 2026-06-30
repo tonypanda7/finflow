@@ -51,12 +51,10 @@ export const reviewAPI = {
     api.post(`/api/transaction/${id}/correct`, { category, ApplyToAll: applyToAll }), // Use ApplyToAll to match backend reviewController
 }
 
-// ─── Linked emails ────────────────────────────────────────────
-export const emailAPI = {
-  getAll:      ()          => api.get('/api/linked-emails'),
-  setPrimary:  (id: string) => api.put(`/api/linked-emails/${id}/primary`),
-  sync:        ()          => api.post('/api/linked-emails/sync'),
-  triggerSync: ()          => api.post('/api/linked-emails/sync'),
+// ─── SMS Sync ─────────────────────────────────────────────────────────────────
+export const smsAPI = {
+  sync:      (messages: object[]) => api.post('/api/sms/sync', { messages }),
+  getStatus: ()                   => api.get('/api/sms/status'),
 }
 
 // ─── Analytics ────────────────────────────────────────────────────────────────

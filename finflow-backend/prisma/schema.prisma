@@ -25,10 +25,6 @@ enum TransactionType {
   TRANSFER
 }
 
-enum EmailProvider {
-  GMAIL
-  OUTLOOK
-}
 
 enum AccountType {
   SAVINGS
@@ -38,7 +34,6 @@ enum AccountType {
 }
 
 enum TransactionSource {
-  EMAIL
   SMS
   MANUAL
 }
@@ -85,7 +80,6 @@ model User {
   budgets       Budget[]
   goals         Goal[]
   bills         Bill[]
-  linkedEmails  LinkedEmail[]
   categoryHistory  UserCategoryHistory[]
   goalContributions GoalContribution[]
   importedSms  ImportedSms[]
@@ -124,7 +118,6 @@ model Transaction {
   note                String?
   dateTime            DateTime
   createdAt           DateTime        @default(now())
-  gmailMessageId      String?         @unique   // ← add this line
   needsReview    Boolean  @default(false)
   reviewReason   String?
   source            TransactionSource @default(MANUAL)
@@ -216,23 +209,7 @@ model UserCategoryHistory {
 }
 
 
-model LinkedEmail {
-  id            String        @id @default(uuid())
-  userId        String
-  emailAddress  String
-  provider      EmailProvider
-  isPrimary     Boolean       @default(false)
-  accessToken   String        
-  refreshToken  String        
-  lastSyncedAt  DateTime?
-  isActive      Boolean       @default(true)
-  createdAt     DateTime      @default(now())
 
-  user  User  @relation(fields: [userId], references: [id])
-
-  @@index([userId])
-  @@unique([userId, emailAddress])
-}
 
 model GoalContribution {
   id        String   @id @default(uuid())

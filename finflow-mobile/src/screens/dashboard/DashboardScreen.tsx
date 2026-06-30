@@ -120,10 +120,10 @@ export default function DashboardScreen({ navigation }: any) {
 
         <TouchableOpacity 
           style={styles.actionBtn} 
-          onPress={() => navigation.navigate('Transactions')}
+          onPress={() => navigation.navigate('SmsSync')}
         >
           <Text style={styles.actionBtnIcon}>🔄</Text>
-          <Text style={styles.actionBtnText}>Sync Inbox</Text>
+          <Text style={styles.actionBtnText}>Sync SMS</Text>
         </TouchableOpacity>
 
         <TouchableOpacity 
@@ -152,7 +152,7 @@ export default function DashboardScreen({ navigation }: any) {
         <EmptyState
           icon="✨"
           title="No transactions yet"
-          message="Transactions synced from Gmail or added manually will appear here."
+          message="Transactions synced from SMS or added manually will appear here."
         />
       ) : (
         recentTransactions.map((tx: any) => (

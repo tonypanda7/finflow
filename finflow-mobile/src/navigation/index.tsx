@@ -14,7 +14,7 @@ import DashboardScreen from '../screens/dashboard/DashboardScreen'
 import TransactionsScreen from '../screens/transactions/TransactionsScreen'
 import AddTransactionScreen from '../screens/transactions/AddTransactionScreen'
 import AccountsScreen from '../screens/accounts/AccountsScreen'
-import LinkedEmailsScreen from '../screens/accounts/LinkedEmailsScreen'
+import SmsPermissionScreen from '../screens/accounts/smsPermissionScreen'
 import ReviewScreen from '../screens/review/ReviewScreen'
 import SettingsScreen from '../screens/settings/SettingsScreen'
 import SetupReviewTimeScreen from '../screens/auth/SetupReviewTimeScreen'
@@ -36,14 +36,11 @@ const linking: any = {
   config: {
     screens: {
       AppTabs: {
-        screens: {
-          Dashboard: 'dashboard',
-        },
-      },
-      LinkedEmails: 'gmail-success',
-      GmailError: 'gmail-error',
-    },
-  },
+        screens: { Dashboard: 'dashboard' }
+      }
+      // LinkedEmails + GmailError deep links removed — SMS needs no OAuth callback
+    }
+  }
 }
 
 const AppTabs = () => {
@@ -182,7 +179,7 @@ export const Navigation = () => {
           <>
             <Stack.Screen name="AppTabs" component={AppTabs} options={{ headerShown: false }} />
             <Stack.Screen name="AddTransaction" component={AddTransactionScreen} options={{ title: 'Add Transaction' }} />
-            <Stack.Screen name="LinkedEmails" component={LinkedEmailsScreen} options={{ title: 'Linked Emails' }} />
+            <Stack.Screen name="SmsSync" component={SmsPermissionScreen} options={{ title: 'SMS Sync' }} />
             <Stack.Screen name="SetupReviewTime" component={SetupReviewTimeScreen} options={{ headerShown: false }} />
             <Stack.Screen name="GoalDetail"      component={GoalDetailScreen}      options={{ title: 'Goal'         }} />
             <Stack.Screen name="AddGoal"         component={AddGoalScreen}         options={{ title: 'New Goal'     }} />
