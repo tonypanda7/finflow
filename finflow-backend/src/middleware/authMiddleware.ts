@@ -24,6 +24,7 @@ export const protect = (req : authReq,res:Response,next:NextFunction)=>{
         req.userId=decode.userId
         next()
     }catch(error){
-        res.status(500).json({message:'server error'})
+        console.error("Authentication error:", error);
+        return res.status(401).json({message:'Token not Valid!'});
     }
 }

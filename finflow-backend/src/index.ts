@@ -6,9 +6,14 @@ import { createServer } from 'node:http'
 import authRoutes from './routes/auth'
 import transactionRoutes from './routes/transactionRoutes'
 import bankRoutes from './routes/bank'
-import linkedEmailRoutes from './routes/linkedEmail'
-import { StartEmailSnyc,StartReviewNotification} from './jobs/emailSyncJobs'
+import SmsSyncRouter from './routes/smsServiceRouter'
+import { StartReviewNotification,StartBillReminders} from './jobs/SyncJobs'
+import userRouter from './routes/userRoutes'
 import { Server } from 'socket.io'
+import analyticalRouter from './routes/analyticalRoutes'
+import goalRoutes from './routes/goals'
+import billRoutes from './routes/bills'
+
 
 const app = express()
 const PORT = process.env.PORT
@@ -34,13 +39,18 @@ app.use((req, res, next) => {
     next();
 });
 
-app.use(express.json())
+app.use(express.json({ limit: '50mb' }))
+app.use(express.urlencoded({ limit: '50mb', extended: true }))
 app.use('/api/auth', authRoutes)
 app.use('/api/transaction', transactionRoutes)
 app.use('/api/bankaccounts', bankRoutes)
-app.use('/api/linked-emails', linkedEmailRoutes)
-StartEmailSnyc()
+app.use('/api/sms',SmsSyncRouter)
+app.use('/api/user',userRouter)
+app.use('/api/analytics',analyticalRouter)
+app.use('/api/goals', goalRoutes)
+app.use('/api/bills', billRoutes)
 StartReviewNotification()
+StartBillReminders()
 
 app.get('/', (req, res) => {
     res.json({ message: "finflow api started" })

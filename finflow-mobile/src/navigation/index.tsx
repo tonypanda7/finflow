@@ -14,9 +14,17 @@ import DashboardScreen from '../screens/dashboard/DashboardScreen'
 import TransactionsScreen from '../screens/transactions/TransactionsScreen'
 import AddTransactionScreen from '../screens/transactions/AddTransactionScreen'
 import AccountsScreen from '../screens/accounts/AccountsScreen'
-import LinkedEmailsScreen from '../screens/accounts/LinkedEmailsScreen'
+import SmsPermissionScreen from '../screens/accounts/smsPermissionScreen'
 import ReviewScreen from '../screens/review/ReviewScreen'
 import SettingsScreen from '../screens/settings/SettingsScreen'
+import SetupReviewTimeScreen from '../screens/auth/SetupReviewTimeScreen'
+import AnalyticsScreen from '../screens/analytics/AnalyticsScreen'
+import GoalsScreen from '../screens/goals/GoalsScreen'
+import GoalDetailScreen from '../screens/goals/GoalDetailScreen'
+import AddGoalScreen from '../screens/goals/AddGoalScreen'
+import BillsScreen from '../screens/bills/BillsScreen'
+import AddBillScreen from '../screens/bills/AddBillScreen'
+import MoreScreen from '../screens/more/MoreScreen'
 
 const Stack = createNativeStackNavigator()
 const Tab = createBottomTabNavigator()
@@ -28,14 +36,11 @@ const linking: any = {
   config: {
     screens: {
       AppTabs: {
-        screens: {
-          Dashboard: 'dashboard',
-        },
-      },
-      LinkedEmails: 'gmail-success',
-      GmailError: 'gmail-error',
-    },
-  },
+        screens: { Dashboard: 'dashboard' }
+      }
+      // LinkedEmails + GmailError deep links removed — SMS needs no OAuth callback
+    }
+  }
 }
 
 const AppTabs = () => {
@@ -84,12 +89,12 @@ const AppTabs = () => {
         },
         tabBarIcon: ({ focused }) => {
           let icon = ''
-          if (route.name === 'Dashboard') icon = focused ? '📊' : '📈'
-          else if (route.name === 'Transactions') icon = focused ? '💸' : '💵'
-          else if (route.name === 'Accounts') icon = focused ? '🏦' : '💳'
-          else if (route.name === 'Review') icon = focused ? '🧠' : '💡'
-          else if (route.name === 'Settings') icon = focused ? '⚙️' : '🔧'
-          return <Text style={{ fontSize: 20 }}>{focused ? icon : icon}</Text>
+          if      (route.name === 'Dashboard')    icon = focused ? '🏠'  : '🏠'
+          else if (route.name === 'Analytics')    icon = focused ? '📊'  : '📈'
+          else if (route.name === 'Goals')        icon = focused ? '🎯'  : '🎯'
+          else if (route.name === 'Transactions') icon = focused ? '💸'  : '💵'
+          else if (route.name === 'More')         icon = focused ? '⋯'   : '•••'
+          return <Text style={{ fontSize: 20 }}>{icon}</Text>
         },
         tabBarActiveTintColor: '#6366f1',
         tabBarInactiveTintColor: '#64748b',
@@ -113,20 +118,25 @@ const AppTabs = () => {
         options={{ title: 'Overview' }}
       />
       <Tab.Screen 
+        name="Analytics" 
+        component={AnalyticsScreen} 
+        options={{ title: 'Analytics' }}
+      />
+      <Tab.Screen 
+        name="Goals" 
+        component={GoalsScreen} 
+        options={{ title: 'Goals' }}
+      />
+      <Tab.Screen 
         name="Transactions" 
         component={TransactionsScreen} 
         options={{ title: 'Activity' }}
       />
       <Tab.Screen 
-        name="Accounts" 
-        component={AccountsScreen} 
-        options={{ title: 'Accounts' }}
-      />
-      <Tab.Screen 
-        name="Review" 
-        component={ReviewScreen} 
+        name="More" 
+        component={MoreScreen} 
         options={{ 
-          title: 'AI Review',
+          title: 'More',
           tabBarBadge: reviewCount > 0 ? reviewCount : undefined,
           tabBarBadgeStyle: {
             backgroundColor: '#ef4444',
@@ -135,11 +145,6 @@ const AppTabs = () => {
             fontWeight: '700',
           }
         }}
-      />
-      <Tab.Screen 
-        name="Settings" 
-        component={SettingsScreen} 
-        options={{ title: 'Settings' }}
       />
     </Tab.Navigator>
   )
@@ -174,12 +179,21 @@ export const Navigation = () => {
           <>
             <Stack.Screen name="AppTabs" component={AppTabs} options={{ headerShown: false }} />
             <Stack.Screen name="AddTransaction" component={AddTransactionScreen} options={{ title: 'Add Transaction' }} />
-            <Stack.Screen name="LinkedEmails" component={LinkedEmailsScreen} options={{ title: 'Linked Emails' }} />
+            <Stack.Screen name="SmsSync" component={SmsPermissionScreen} options={{ title: 'SMS Sync' }} />
+            <Stack.Screen name="SetupReviewTime" component={SetupReviewTimeScreen} options={{ headerShown: false }} />
+            <Stack.Screen name="GoalDetail"      component={GoalDetailScreen}      options={{ title: 'Goal'         }} />
+            <Stack.Screen name="AddGoal"         component={AddGoalScreen}         options={{ title: 'New Goal'     }} />
+            <Stack.Screen name="Bills"           component={BillsScreen}           options={{ title: 'Bills'        }} />
+            <Stack.Screen name="AddBill"         component={AddBillScreen}         options={{ title: 'New Bill'     }} />
+            <Stack.Screen name="Accounts"        component={AccountsScreen}        options={{ title: 'Accounts'     }} />
+            <Stack.Screen name="Review"          component={ReviewScreen}          options={{ title: 'AI Review'    }} />
+            <Stack.Screen name="Settings"        component={SettingsScreen}        options={{ title: 'Settings'     }} />
           </>
         ) : (
           <>
             <Stack.Screen name="SignIn" component={SignInScreen} options={{ headerShown: false }} />
             <Stack.Screen name="Register" component={RegisterScreen} options={{ headerShown: false }} />
+            <Stack.Screen name="SetupReviewTime" component={SetupReviewTimeScreen} options={{ headerShown: false }} />
           </>
         )}
       </Stack.Navigator>

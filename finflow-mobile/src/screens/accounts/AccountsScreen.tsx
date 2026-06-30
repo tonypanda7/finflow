@@ -81,7 +81,7 @@ export default function AccountsScreen() {
           <EmptyState
             icon="🏦"
             title="No accounts connected"
-            message="Link your Gmail inbox under Settings to auto-sync transactions and bank accounts."
+            message="Configure SMS Sync under Settings to auto-sync transactions and bank accounts."
           />
         }
         renderItem={({ item }: any) => (

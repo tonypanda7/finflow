@@ -1,12 +1,12 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react'
 import { View, Text, FlatList, StyleSheet, TouchableOpacity, Alert, ActivityIndicator } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
-import { transactionAPI, emailAPI } from '../../services/api'
+import { transactionAPI } from '../../services/api'
 import { connectSocket, getSocket } from '../../services/Socket'
 import TransactionCard from '../../components/TransactionCard'
 import EmptyState from '../../components/EmptyState'
 
-export default function TransactionsScreen() {
+export default function TransactionsScreen({ navigation }: any) {
   const [transactions, setTransactions] = useState<any[]>([])
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(false)
@@ -55,22 +55,8 @@ export default function TransactionsScreen() {
     }
   }, [])
 
-  const handleSync = async () => {
-    if (syncing) return
-    try {
-      setSyncing(true)
-      await emailAPI.triggerSync()
-
-      // Timeout fallback: if sync_complete never arrives, stop spinner after 2 minutes
-      syncTimeoutRef.current = setTimeout(() => {
-        setSyncing(false)
-        Alert.alert('Sync Timeout', 'Sync is taking longer than expected. Results will appear when ready.')
-      }, 120000)
-    } catch (err: any) {
-      setSyncing(false)
-      const msg = err?.response?.data?.message || 'Failed to start sync. Please try again.'
-      Alert.alert('Sync Error', msg)
-    }
+  const handleSync = () => {
+    navigation.navigate('SmsSync')
   }
 
   const fetchTransactions = async (pageNum: number, clear = false) => {
@@ -135,19 +121,11 @@ export default function TransactionsScreen() {
       {/* Sync Banner */}
       <View style={styles.syncContainer}>
         <TouchableOpacity
-          style={[styles.syncBtn, syncing && styles.syncBtnDisabled]}
+          style={styles.syncBtn}
           onPress={handleSync}
-          disabled={syncing}
           activeOpacity={0.7}
         >
-          {syncing ? (
-            <View style={styles.syncBtnContent}>
-              <ActivityIndicator size="small" color="#fff" style={{ marginRight: 8 }} />
-              <Text style={styles.syncText}>Syncing Transactions...</Text>
-            </View>
-          ) : (
-            <Text style={styles.syncText}>🔄 Sync with Gmail</Text>
-          )}
+          <Text style={styles.syncText}>🔄 Sync Transactions from SMS</Text>
         </TouchableOpacity>
       </View>
 
@@ -164,7 +142,7 @@ export default function TransactionsScreen() {
             <EmptyState
               icon="💸"
               title="No transactions found"
-              message="Sync your emails or add transactions manually to start tracking your finances."
+              message="Configure SMS Sync or add transactions manually to start tracking your finances."
             />
           ) : null
         }
