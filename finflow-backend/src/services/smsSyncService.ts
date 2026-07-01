@@ -17,6 +17,31 @@ export interface SmsSyncResult {
   errors: string[]
 }
 
+// Common DLT sender-ID codes -> full bank name. Sender IDs look like "AD-HDFCBK" or "VM-ICICIB":
+// a 2-letter carrier prefix, a dash, then a bank code (sometimes with a trailing "-S"/"-T").
+const SENDER_BANK_MAP: Record<string, string> = {
+  HDFCBK: 'HDFC Bank', HDFC: 'HDFC Bank',
+  ICICIB: 'ICICI Bank', ICICI: 'ICICI Bank',
+  SBIINB: 'State Bank of India', SBIPSG: 'State Bank of India', SBI: 'State Bank of India',
+  AXISBK: 'Axis Bank', AXIS: 'Axis Bank',
+  KOTAKB: 'Kotak Mahindra Bank', KOTAK: 'Kotak Mahindra Bank',
+  PNBSMS: 'Punjab National Bank', PNB: 'Punjab National Bank',
+  YESBNK: 'Yes Bank',
+  INDUSB: 'IndusInd Bank',
+  IDFCFB: 'IDFC First Bank', IDFC: 'IDFC First Bank',
+  BOIIND: 'Bank of India',
+  CANBNK: 'Canara Bank', CANARA: 'Canara Bank',
+  UNIONB: 'Union Bank of India',
+  PAYTM: 'Paytm Payments Bank',
+}
+
+export const extractBankFromSender = (sender: string): string => {
+  const core = sender.replace(/^[A-Z]{2}-/i, '').replace(/-[A-Z]$/i, '').toUpperCase()
+  for (const code of Object.keys(SENDER_BANK_MAP)) {
+    if (core.includes(code)) return SENDER_BANK_MAP[code]
+  }
+  return core || 'Unknown Bank'
+}
 // Matches transaction-related bank SMS — noise filtered first
 const TRANSACTION_BODY_REGEX =
   /debited|credited|withdrawn|deposited|spent|transfer|rs\.|inr|a\/c|acct|xxxx/i
@@ -56,7 +81,7 @@ export const syncSmsForUser = async(userId:string,messages:RawSms[])=>{
     if (newSms.length === 0) return result
 
     try{
-        await concurrentOllamaCall(newSms.map(m=>({email_ID:m.smsId,content:m.smsBody})),
+        await concurrentOllamaCall(newSms.map(m=>({id:m.smsId,body:m.smsBody,sender:m.sender})),
         async (parsed)=>{
             for (const [smsId,transaction] of parsed){
                 if (!transaction) {
@@ -66,14 +91,17 @@ export const syncSmsForUser = async(userId:string,messages:RawSms[])=>{
                 }
                 try{
                     const sms = newSms.find(m=>m.smsId===smsId)!
-                    const parsedDate = new Date(transaction.dateTime)
-                    const finalDate = isNaN(parsedDate.getTime())
-                    ? new Date(sms.timeStamp)
-                    : parsedDate
-
-                    const bankAcc =await prisma.bankAccount.upsert({where:{userId_accountNumber_bankName:{userId,accountNumber:transaction.accountNumber,bankName:transaction.bankName}},
+                    const deviceDate = new Date(sms.timeStamp)
+                    const extractedDate = transaction.dateTime?new Date(transaction.dateTime):null
+                    const ONE_DAY_MS = 24 * 60 * 60 * 1000
+                    const finalDate = extractedDate && !isNaN(extractedDate.getTime()) && Math.abs(extractedDate.getTime() - deviceDate.getTime()) < ONE_DAY_MS
+                    ? extractedDate
+                    : deviceDate
+                    const accountNumber = transaction.accountNumber ?? '0000'
+                    const bankName = transaction.bankName ?? extractBankFromSender(sms.sender)
+                    const bankAcc =await prisma.bankAccount.upsert({where:{userId_accountNumber_bankName:{userId,accountNumber,bankName}},
                         update:{balance:transaction.balance?? 0},
-                        create:{userId,accountNumber:transaction.accountNumber,bankName:transaction.bankName,accountType:'SAVINGS',balance:transaction.balance??0}})
+                        create:{userId,accountNumber,bankName,accountType:'SAVINGS',balance:transaction.balance??0}})
                     
                     const savedTransaction = await prisma.transaction.create({
                         data: {
@@ -89,7 +117,7 @@ export const syncSmsForUser = async(userId:string,messages:RawSms[])=>{
                             source: 'SMS',
                             transactionHash: createTransactionHash(
                             userId,
-                            transaction.accountNumber,
+                            accountNumber,
                             transaction.amount,
                             transaction.type,
                             finalDate

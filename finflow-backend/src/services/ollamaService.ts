@@ -2,11 +2,11 @@ import { Category } from "@prisma/client"
 
 export interface ParesedTransaction {
     amount: number
-    type: 'INCOME' | 'EXPENSE'
-    accountNumber: string
-    bankName: string
+    type: 'INCOME' | 'EXPENSE' |'TRANSFER'
+    accountNumber: string | null
+    bankName: string | null
     description: string
-    dateTime: string
+    dateTime: string |null
     balance: number | null
 }
 
@@ -16,6 +16,12 @@ export interface OllamaResponse {
 
 const OLLAMA_URL = process.env.OLLAMA_URL!
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL!
+
+export interface SmsInput {
+    id: string
+    sender: string
+    body: string
+}
 
 const MAX_EMAIL_CHARS = 2000
 const sanitizeEmailBody = (raw: string): string => {
@@ -31,62 +37,93 @@ const sanitizeEmailBody = (raw: string): string => {
 
 const OLLAMA_TIMEOUT_MS = 360_000 // 2 minutes per request
 
-const SinglePrompt = (emailText: string): string => `
-You are a financial data extractor for Indian bank emails.
-Extract transaction details and return ONLY valid JSON, nothing else.
+const SMS_INSTRUCTIONS = `
+You are a financial data extractor for Indian bank SMS messages.
+
+Indian bank SMS use these abbreviations:
+- "a/c" or "acct" = account
+- "Rs." or "INR" = rupees
+- "Cr" = credited (money IN), "Dr" = debited (money OUT)
+- "xxxx1234" / "XX1234" / "X1234" = last 4 digits of an account or card
+- "UPI" = instant transfer, "IMPS"/"NEFT"/"RTGS" = bank transfer
+
+The sender ID is often the only place the bank name appears (e.g. "AD-HDFCBK" = HDFC Bank,
+"VM-ICICIB" = ICICI Bank, "JD-SBIINB" = State Bank of India). Use it to fill bankName
+whenever the message body itself doesn't clearly state the bank.
+
+Field rules:
+- amount: positive integer in paise (Rs.350.50 = 35050)
+- type: "INCOME" if credited/Cr, "EXPENSE" if debited/Dr/spent, "TRANSFER" if money moved
+  between the user's own accounts/wallets (e.g. "own account transfer", self IMPS)
+- accountNumber: last 4 digits as a string, or null if the SMS doesn't contain one
+- bankName: full bank name if identifiable from body or sender, else null — do NOT guess
+- description: merchant name, payee, or transaction reference, kept short
+- dateTime: ISO 8601 string ONLY if a date/time is explicitly present in the SMS text,
+  otherwise null — never invent a date
+- balance: available balance in paise as an integer, or null if not mentioned
+- never include rupee symbols in any field
+
+Examples:
+SMS (sender: AD-HDFCBK): "Rs.500.00 debited from a/c XX4521 on 15-06-25. Info: UPI-SWIGGY. Avl Bal Rs.12,340.50"
+-> {"amount":50000,"type":"EXPENSE","accountNumber":"4521","bankName":"HDFC Bank","description":"SWIGGY","dateTime":"2025-06-15T00:00:00.000Z","balance":1234050}
+
+SMS (sender: VM-ICICIB): "Rs.25000 credited to a/c XX7890. Salary credited. Avl Bal: Rs.45000"
+-> {"amount":2500000,"type":"INCOME","accountNumber":"7890","bankName":"ICICI Bank","description":"Salary","dateTime":null,"balance":4500000}
+
+SMS (sender: AX-SBIINB): "Dear Customer, your OTP for txn is 483920. Do not share with anyone."
+-> {"isTransaction": false}
+`
+
+const SinglePrompt = (sender: string, smsBody: string): string => `
+${SMS_INSTRUCTIONS}
+Extract transaction details from the SMS below and return ONLY valid JSON, nothing else.
 No explanation, no markdown, no code blocks — raw JSON only.
 
-If this is a transaction email return:
+If this is a transaction SMS return:
 {
-  "amount": <integer in paise. Rs.350.50 = 35050>,
-  "type": <"INCOME" if credited/received, "EXPENSE" if debited/spent>,
-  "accountNumber": <last 4 digits as string>,
-  "bankName": <full bank name as string>,
-  "description": <merchant name or transaction reference>,
-  "dateTime": <ISO 8601 date string>,
-  "balance": <available balance in paise as integer, or null if not mentioned>
+  "amount": <integer in paise>,
+  "type": <"INCOME" | "EXPENSE" | "TRANSFER">,
+  "accountNumber": <last 4 digits as string, or null>,
+  "bankName": <string, or null>,
+  "description": <string>,
+  "dateTime": <ISO 8601 string, or null>,
+  "balance": <paise integer, or null>
 }
 
-If this is NOT a transaction email return:
+If this is NOT a transaction SMS return:
 {"isTransaction": false}
 
-Rules:
-- amount must always be a positive integer in paise
-- dateTime must always be valid ISO 8601
-- accountNumber must always be exactly 4 digit string
-- never include rupee symbols in any field
-- description should be the merchant or reference, keep it short
-
-Email:
-${emailText}
+Sender: ${sender}
+SMS: ${smsBody}
 `
 
-const chunkPrompt = (chunk:{ email_ID: string, content: string }[])=>`
-You are a financial data extractor for Indian bank emails.
-Extract transaction details from each email below.
-Return ONLY a valid JSON object with a "results" key containing an array, one object per email, in the same order.
+const chunkPrompt = (chunk: SmsInput[]) => `
+${SMS_INSTRUCTIONS}
+Extract transaction details from each SMS below.
+Return ONLY a valid JSON object with a "results" key containing an array, one object per SMS, in the same order.
 No explanation, no markdown — raw JSON only.
 
-For each email return either:
+For each SMS return either:
 {
-  "id": "<the email id>",
+  "id": "<the sms id>",
   "amount": <integer in paise>,
-  "type": <"INCOME" or "EXPENSE">,
-  "accountNumber": <last 4 digits string>,
-  "bankName": <string>,
-  "description": <merchant or reference>,
-  "dateTime": <ISO 8601 string>,
-  "balance": <paise integer or null>
+  "type": <"INCOME" | "EXPENSE" | "TRANSFER">,
+  "accountNumber": <last 4 digits string, or null>,
+  "bankName": <string, or null>,
+  "description": <string>,
+  "dateTime": <ISO 8601 string, or null>,
+  "balance": <paise integer, or null>
 }
 Or if not a transaction:
-{ "id": "<the email id>", "isTransaction": false }
+{ "id": "<the sms id>", "isTransaction": false }
 
 Return format:
-{ "results": [ ...one object per email... ] }
+{ "results": [ ...one object per sms, same order... ] }
 
-Emails:
-${chunk.map((e, idx) => `--- Email ${idx + 1} (id: ${e.email_ID}) ---\n${sanitizeEmailBody(e.content)}`).join('\n\n')}
+SMS messages:
+${chunk.map((s, idx) => `--- SMS ${idx + 1} (id: ${s.id}, sender: ${s.sender}) ---\n${sanitizeEmailBody(s.body)}`).join('\n\n')}
 `
+
 
 export const IsTransactionResult = (data: ParesedTransaction | OllamaResponse): data is OllamaResponse => {
     return ('isTransaction' in data) && (data as OllamaResponse).isTransaction === false
@@ -96,7 +133,7 @@ const is_response_valid=(parsed:any):ParesedTransaction|null=>{
 
     if (IsTransactionResult(parsed)) return null
 
-    if (typeof parsed.amount !== 'number' || !['INCOME', 'EXPENSE'].includes(parsed.type) || typeof parsed.accountNumber !== 'string' || typeof parsed.bankName !== 'string' || typeof parsed.description !== 'string' || !parsed.dateTime) {
+    if (typeof parsed.amount !== 'number' || !['INCOME', 'EXPENSE','TRANSFER'].includes(parsed.type) ||  typeof parsed.description !== 'string' || !parsed.description.trim()) {
         console.warn('Ollama returned incomplete data:', parsed)
         return null
     }
@@ -105,7 +142,18 @@ const is_response_valid=(parsed:any):ParesedTransaction|null=>{
         return null
     }
 
-    return parsed
+    const asNonEmptyString = (v: unknown): string | null =>
+        typeof v === 'string' && v.trim() ? v.trim() : null
+
+    return {
+        amount: parsed.amount,
+        type: parsed.type,
+        accountNumber: asNonEmptyString(parsed.accountNumber),
+        bankName: asNonEmptyString(parsed.bankName),
+        description: parsed.description.trim(),
+        dateTime: asNonEmptyString(parsed.dateTime),
+        balance: typeof parsed.balance === 'number' ? parsed.balance : null,
+    }
 }
 
 export const CallOllama = async (prompt:string,max_tokens:number): Promise<any> => {
@@ -149,9 +197,9 @@ export const CallOllama = async (prompt:string,max_tokens:number): Promise<any> 
 } 
 
 
-export const single_prompt_call = async (email:string) : Promise<ParesedTransaction|null>=>{
-    const sanitized = sanitizeEmailBody(email)
-    const prompt = SinglePrompt(sanitized)
+export const single_prompt_call = async (sender:string,body:string) : Promise<ParesedTransaction|null>=>{
+    const sanitized = sanitizeEmailBody(body)
+    const prompt = SinglePrompt(sender,sanitized)
     try{
         const parsed = await CallOllama(prompt,200)
         const validated_response = is_response_valid(parsed)
@@ -165,8 +213,8 @@ export const single_prompt_call = async (email:string) : Promise<ParesedTransact
     }
 }
 
-export const chunk_prompt_call = async (emails:{ email_ID: string, content: string }[]) : Promise<Map<string, ParesedTransaction | null>>=>{
-    const prompt=chunkPrompt(emails)
+export const chunk_prompt_call = async (sms:SmsInput[]) : Promise<Map<string, ParesedTransaction | null>>=>{
+    const prompt=chunkPrompt(sms)
     const results = new Map<string,ParesedTransaction|null>()
     try{
         const parsed = await CallOllama(prompt,400)
@@ -185,23 +233,23 @@ export const chunk_prompt_call = async (emails:{ email_ID: string, content: stri
     }catch(err:any){
         console.warn(`Chunk failed, falling back to single:`, err.message)
 
-        for (const email of emails) {
-        const result = await single_prompt_call(email.content)
-        results.set(email.email_ID, result)
+        for (const s of sms) {
+        const result = await single_prompt_call(s.sender,s.body)
+        results.set(s.id, result)
         }
     }
 
     return results
 }
 
-export const concurrentOllamaCall = async (emails:{ email_ID: string, content: string }[],onchunkparsed?:(parsed:Map<string,ParesedTransaction|null>)=>Promise<void>):Promise<Map<string,ParesedTransaction|null>> => {
+export const concurrentOllamaCall = async (sms:SmsInput[],onchunkparsed?:(parsed:Map<string,ParesedTransaction|null>)=>Promise<void>):Promise<Map<string,ParesedTransaction|null>> => {
     const results = new Map<string,ParesedTransaction|null>()
 
     const chunk_size=2
     const concurrency =1
-    const chunk : { email_ID: string, content: string }[][] =[]
-    for(let i=0;i<emails.length;i+=chunk_size){
-        chunk.push(emails.slice(i,i+chunk_size))
+    const chunk : SmsInput[][] =[]
+    for(let i=0;i<sms.length;i+=chunk_size){
+        chunk.push(sms.slice(i,i+chunk_size))
     }
     let array_index =0
     const work= async()=>{
