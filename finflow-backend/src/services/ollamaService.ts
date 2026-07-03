@@ -38,19 +38,6 @@ const sanitizeEmailBody = (raw: string): string => {
 const OLLAMA_TIMEOUT_MS = 360_000 // 2 minutes per request
 
 const SMS_INSTRUCTIONS = `
-You are a financial data extractor for Indian bank SMS messages.
-
-Indian bank SMS use these abbreviations:
-- "a/c" or "acct" = account
-- "Rs." or "INR" = rupees
-- "Cr" = credited (money IN), "Dr" = debited (money OUT)
-- "xxxx1234" / "XX1234" / "X1234" = last 4 digits of an account or card
-- "UPI" = instant transfer, "IMPS"/"NEFT"/"RTGS" = bank transfer
-
-The sender ID is often the only place the bank name appears (e.g. "AD-HDFCBK" = HDFC Bank,
-"VM-ICICIB" = ICICI Bank, "JD-SBIINB" = State Bank of India). Use it to fill bankName
-whenever the message body itself doesn't clearly state the bank.
-
 Field rules:
 - amount: positive integer in paise (Rs.350.50 = 35050)
 - type: "INCOME" if credited/Cr, "EXPENSE" if debited/Dr/spent, "TRANSFER" if money moved
@@ -63,6 +50,16 @@ Field rules:
 - balance: available balance in paise as an integer, or null if not mentioned
 - never include rupee symbols in any field
 
+Only extract a transaction when money has ACTUALLY moved. Return {"isTransaction": false} for:
+- OTPs, promos, cashback/reward offers, statements, due-date reminders, KYC/loan/card marketing
+- Recharge, data-pack, or plan-validity messages from telecom/DTH operators — these are not bank
+  transactions even if they mention an amount and "credited"
+- Transactions that were declined, reversed, cancelled, timed out, or explicitly say the amount
+  was NOT debited/credited (e.g. "failed due to insufficient balance", "transaction unsuccessful",
+  "payment declined") — a failed attempt is not a real transaction, don't record it
+- A reversal/refund CREDIT that lands back in the account is real money movement — that one IS a
+  transaction (type "INCOME"), it's only the original failed attempt you skip
+
 Examples:
 SMS (sender: AD-HDFCBK): "Rs.500.00 debited from a/c XX4521 on 15-06-25. Info: UPI-SWIGGY. Avl Bal Rs.12,340.50"
 -> {"amount":50000,"type":"EXPENSE","accountNumber":"4521","bankName":"HDFC Bank","description":"SWIGGY","dateTime":"2025-06-15T00:00:00.000Z","balance":1234050}
@@ -70,7 +67,16 @@ SMS (sender: AD-HDFCBK): "Rs.500.00 debited from a/c XX4521 on 15-06-25. Info: U
 SMS (sender: VM-ICICIB): "Rs.25000 credited to a/c XX7890. Salary credited. Avl Bal: Rs.45000"
 -> {"amount":2500000,"type":"INCOME","accountNumber":"7890","bankName":"ICICI Bank","description":"Salary","dateTime":null,"balance":4500000}
 
+SMS (sender: VM-HDFCBK): "Congratulations! Rs.50,000 has been credited to your a/c XX4521 from KBC lottery. Click http://bit.ly/claim-now to verify and receive the amount."
+-> {"isTransaction": false}
+
 SMS (sender: AX-SBIINB): "Dear Customer, your OTP for txn is 483920. Do not share with anyone."
+-> {"isTransaction": false}
+
+SMS (sender: AD-HDFCBK): "Your transaction of Rs.2000 to UPI/paytm@ybl has failed due to insufficient balance. No amount has been debited from a/c XX4521."
+-> {"isTransaction": false}
+
+SMS (sender: JD-AXISBK): "UPI txn of Rs.750 to merchant XYZ was declined. Please retry."
 -> {"isTransaction": false}
 `
 

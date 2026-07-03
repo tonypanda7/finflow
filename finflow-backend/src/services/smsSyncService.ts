@@ -22,7 +22,7 @@ export interface SmsSyncResult {
 const SENDER_BANK_MAP: Record<string, string> = {
   HDFCBK: 'HDFC Bank', HDFC: 'HDFC Bank',
   ICICIB: 'ICICI Bank', ICICI: 'ICICI Bank',
-  SBIINB: 'State Bank of India', SBIPSG: 'State Bank of India', SBI: 'State Bank of India',
+  SBIINB: 'State Bank of India', SBIPSG: 'State Bank of India', SBICRD: 'State Bank of India', SBI: 'State Bank of India',
   AXISBK: 'Axis Bank', AXIS: 'Axis Bank',
   KOTAKB: 'Kotak Mahindra Bank', KOTAK: 'Kotak Mahindra Bank',
   PNBSMS: 'Punjab National Bank', PNB: 'Punjab National Bank',
@@ -32,7 +32,41 @@ const SENDER_BANK_MAP: Record<string, string> = {
   BOIIND: 'Bank of India',
   CANBNK: 'Canara Bank', CANARA: 'Canara Bank',
   UNIONB: 'Union Bank of India',
-  PAYTM: 'Paytm Payments Bank',
+  RBLBNK: 'RBL Bank', RBL: 'RBL Bank',
+  FEDBNK: 'Federal Bank',
+  BOBTXN: 'Bank of Baroda', BARODA: 'Bank of Baroda', BOB: 'Bank of Baroda',
+  CENTBK: 'Central Bank of India',
+  INDBNK: 'Indian Bank',
+  IOBCHN: 'Indian Overseas Bank', IOBNET: 'Indian Overseas Bank',
+  KVBANK: 'Karur Vysya Bank', KVB: 'Karur Vysya Bank',
+  SIBSMS: 'South Indian Bank',
+  DCBBNK: 'DCB Bank',
+  AUBANK: 'AU Small Finance Bank', AUSFB: 'AU Small Finance Bank',
+  BANDHN: 'Bandhan Bank',
+  EQUITAS: 'Equitas Small Finance Bank',
+  UJJIVN: 'Ujjivan Small Finance Bank',
+  UCOBNK: 'UCO Bank',
+  // Payment banks — these are DIFFERENT entity codes from the telecom promo codes below.
+  // e.g. Airtel Payments Bank txn SMS use "AIRBNK"/"AIRPAY", not the plain "AIRTEL" promo code.
+  PAYTM: 'Paytm Payments Bank', PAYTMB: 'Paytm Payments Bank',
+  AIRBNK: 'Airtel Payments Bank', AIRPAY: 'Airtel Payments Bank',
+  JIOPAY: 'Jio Payments Bank', JIOBNK: 'Jio Payments Bank',
+  IPPBNK: 'India Post Payments Bank', IPPB: 'India Post Payments Bank',
+  FINOPB: 'Fino Payments Bank',
+  HSBCIN: 'HSBC', CITIBK: 'Citibank', SCBLTD: 'Standard Chartered', DBSBNK: 'DBS Bank',
+}
+
+const TELECOM_PROMO_REGEX =
+  /^(AIRTEL|AIRINF|AIRPRM|AIRTL|VODAFO|VODAF|VDFN|VIINDI|IDEA|BSNL|MTNL|RJIO|JIOSMS|JIOPRO|JIOOFR|JIOCARE|JIOINF|TATAPL|TATASK|TATADO|DISHTV|ACTFIB|HATHWY)/i
+
+
+const GENERIC_BANK_PATTERN = /BANK|BNK|^UPI/i
+
+export const isBankSender = (sender: string): boolean => {
+  const core = sender.replace(/^[A-Z]{2}-/i, '').replace(/-[A-Z]$/i, '').toUpperCase()
+  if (TELECOM_PROMO_REGEX.test(core)) return false
+  if (Object.keys(SENDER_BANK_MAP).some(code => core.includes(code))) return true
+  return GENERIC_BANK_PATTERN.test(core)
 }
 
 export const extractBankFromSender = (sender: string): string => {
@@ -48,10 +82,15 @@ const TRANSACTION_BODY_REGEX =
 const NOISE_REGEX =
   /otp|password|offer|cashback|reward|loan offer|insurance|newsletter|kyc|minimum due|due date|statement|failed/i
 
-export const isSMS =(body:string):boolean=>{
+export const isSMS =(sender:string,body:string):boolean=>{
+    if(!isBankSender(sender)){
+        return false
+    }
+    
     if(NOISE_REGEX.test(body)){
         return false
     }
+    
     return TRANSACTION_BODY_REGEX.test(body)
 }
 
@@ -61,7 +100,7 @@ export const syncSmsForUser = async(userId:string,messages:RawSms[])=>{
     if (messages.length === 0) return result
     console.log(`[SmsSync] ${messages.length} raw SMS received for user ${userId}`)
 
-    const bankSms = messages.filter(m=>isSMS(m.smsBody)) 
+    const bankSms = messages.filter(m=>isSMS(m.sender,m.smsBody)) 
     const filteredSms = messages.length-bankSms.length
     result.skipped+=filteredSms
 
