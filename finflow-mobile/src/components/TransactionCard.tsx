@@ -1,13 +1,11 @@
 import React from 'react'
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native'
-import AmountText from './AmountText'
-import CategoryBadge from './CategoryBadge'
+import { View, Text, StyleSheet, TouchableOpacity, Alert } from 'react-native'
+import { ArrowUpRight, ArrowDownLeft, Sparkles } from 'lucide-react-native'
+import { useTheme } from '../theme/ThemeContext'
+import { categoryMeta } from '../theme/categories'
+import { fonts } from '../theme/color'
 
-interface BankAccountInfo {
-  bankName: string
-  accountType?: string
-}
-
+interface BankAccountInfo { bankName: string; accountType?: string }
 interface Transaction {
   id: string
   description: string
@@ -16,167 +14,85 @@ interface Transaction {
   category: string
   categorySource: 'AI' | 'MANUAL'
   dateTime: string
-  note?: string
   bankAccount?: BankAccountInfo
 }
-
 interface Props {
   transaction: Transaction
   onDelete?: (id: string) => void
   onPress?: (transaction: Transaction) => void
 }
 
-export default function TransactionCard({ transaction, onDelete, onPress }: Props) {
-  const formattedDate = new Date(transaction.dateTime).toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  })
+function formatInr(paise: number, isIncome: boolean) {
+  const rupees = Math.abs(paise) / 100
+  const formatted = rupees.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return `${isIncome ? '+' : '−'} ₹${formatted}`
+}
 
-  const CardWrapper = onPress ? TouchableOpacity : View
+// No delete button in the new design — long-press keeps the feature without cluttering the row.
+export default function TransactionCard({ transaction, onDelete, onPress }: Props) {
+  const { colors } = useTheme()
+  const isIncome = transaction.type === 'INCOME'
+  const meta = categoryMeta(transaction.category)
+  const dateLabel = new Date(transaction.dateTime).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+
+  const confirmDelete = () => {
+    if (!onDelete) return
+    Alert.alert('Delete Transaction', 'Are you sure you want to delete this transaction?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => onDelete(transaction.id) },
+    ])
+  }
 
   return (
-    <CardWrapper 
-      style={styles.card}
-      {...(onPress ? { onPress: () => onPress(transaction), activeOpacity: 0.7 } : {})}
+    <TouchableOpacity
+      style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}
+      activeOpacity={onPress ? 0.7 : 1}
+      onPress={() => onPress?.(transaction)}
+      onLongPress={onDelete ? confirmDelete : undefined}
     >
-      <View style={styles.topRow}>
-        <View style={styles.leftContent}>
-          <Text style={styles.description} numberOfLines={1}>
-            {transaction.description}
-          </Text>
-          <Text style={styles.subtitle}>
-            {transaction.bankAccount?.bankName ?? 'Unknown Account'} • {formattedDate}
-          </Text>
-        </View>
-        <View style={styles.rightContent}>
-          <AmountText 
-            paise={transaction.amount} 
-            type={transaction.type} 
-            showSign 
-            style={styles.amount}
-          />
-        </View>
+      <View style={[styles.iconWrap, { backgroundColor: meta.color + '20' }]}>
+        {isIncome ? <ArrowDownLeft size={16} color={meta.color} /> : <ArrowUpRight size={16} color={meta.color} />}
       </View>
 
-      <View style={styles.bottomRow}>
-        <View style={styles.badgesContainer}>
-          <CategoryBadge category={transaction.category} size="sm" />
-          {transaction.categorySource === 'AI' && (
-            <View style={styles.aiBadge}>
-              <Text style={styles.aiBadgeText}>🤖 AI Classified</Text>
+      <View style={styles.middle}>
+        <Text style={[styles.desc, { color: colors.foreground, fontFamily: fonts.bodySemi }]} numberOfLines={1}>
+          {transaction.description}
+        </Text>
+        <Text style={[styles.sub, { color: colors.mutedForeground, fontFamily: fonts.body }]}>
+          {transaction.bankAccount?.bankName ?? 'Unknown Account'} · {dateLabel}
+        </Text>
+        <View style={styles.badgeRow}>
+          <View style={[styles.catChip, { backgroundColor: meta.color + '20' }]}>
+            <Text style={[styles.catChipText, { color: meta.color, fontFamily: fonts.bodySemi }]}>{meta.label}</Text>
+          </View>
+          {transaction.categorySource === 'AI' ? (
+            <View style={styles.engineRow}>
+              <Sparkles size={9} color={colors.mutedForeground} />
+              <Text style={[styles.engineText, { color: colors.mutedForeground, fontFamily: fonts.body }]}> AI</Text>
             </View>
+          ) : (
+            <Text style={[styles.engineText, { color: colors.mutedForeground, fontFamily: fonts.body }]}>Manual</Text>
           )}
         </View>
-
-        {onDelete && (
-          <TouchableOpacity 
-            style={styles.deleteBtn} 
-            onPress={() => onDelete(transaction.id)}
-            activeOpacity={0.6}
-          >
-            <Text style={styles.deleteText}>Delete</Text>
-          </TouchableOpacity>
-        )}
       </View>
 
-      {transaction.note ? (
-        <View style={styles.noteContainer}>
-          <Text style={styles.noteText} numberOfLines={2}>
-            📝 {transaction.note}
-          </Text>
-        </View>
-      ) : null}
-    </CardWrapper>
+      <Text style={[styles.amount, { color: isIncome ? '#22c55e' : colors.foreground, fontFamily: fonts.monoSemi }]}>
+        {formatInr(transaction.amount, isIncome)}
+      </Text>
+    </TouchableOpacity>
   )
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: '#ffffff',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: '#f1f5f9',
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.03,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  topRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 10,
-  },
-  leftContent: {
-    flex: 1,
-    paddingRight: 12,
-  },
-  rightContent: {
-    alignItems: 'flex-end',
-  },
-  description: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#0f172a',
-    marginBottom: 4,
-  },
-  subtitle: {
-    fontSize: 12,
-    color: '#64748b',
-  },
-  amount: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  bottomRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  badgesContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  aiBadge: {
-    backgroundColor: '#eff6ff',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 99,
-    borderWidth: 1,
-    borderColor: '#dbeafe',
-  },
-  aiBadgeText: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: '#1e40af',
-  },
-  deleteBtn: {
-    backgroundColor: '#fef2f2',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: '#fee2e2',
-  },
-  deleteText: {
-    color: '#ef4444',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  noteContainer: {
-    marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
-  },
-  noteText: {
-    fontSize: 12,
-    color: '#64748b',
-    fontStyle: 'italic',
-  },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 8 },
+  iconWrap: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  middle: { flex: 1, minWidth: 0 },
+  desc: { fontSize: 14 },
+  sub: { fontSize: 11, marginTop: 2 },
+  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 5 },
+  catChip: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
+  catChipText: { fontSize: 10 },
+  engineRow: { flexDirection: 'row', alignItems: 'center' },
+  engineText: { fontSize: 10 },
+  amount: { fontSize: 14, flexShrink: 0 },
 })

@@ -20,53 +20,21 @@ export interface SmsSyncResult {
 // Common DLT sender-ID codes -> full bank name. Sender IDs look like "AD-HDFCBK" or "VM-ICICIB":
 // a 2-letter carrier prefix, a dash, then a bank code (sometimes with a trailing "-S"/"-T").
 const SENDER_BANK_MAP: Record<string, string> = {
-  HDFCBK: 'HDFC Bank', HDFC: 'HDFC Bank',
-  ICICIB: 'ICICI Bank', ICICI: 'ICICI Bank',
-  SBIINB: 'State Bank of India', SBIPSG: 'State Bank of India', SBICRD: 'State Bank of India', SBI: 'State Bank of India',
   AXISBK: 'Axis Bank', AXIS: 'Axis Bank',
-  KOTAKB: 'Kotak Mahindra Bank', KOTAK: 'Kotak Mahindra Bank',
-  PNBSMS: 'Punjab National Bank', PNB: 'Punjab National Bank',
-  YESBNK: 'Yes Bank',
-  INDUSB: 'IndusInd Bank',
-  IDFCFB: 'IDFC First Bank', IDFC: 'IDFC First Bank',
-  BOIIND: 'Bank of India',
-  CANBNK: 'Canara Bank', CANARA: 'Canara Bank',
-  UNIONB: 'Union Bank of India',
-  RBLBNK: 'RBL Bank', RBL: 'RBL Bank',
-  FEDBNK: 'Federal Bank',
-  BOBTXN: 'Bank of Baroda', BARODA: 'Bank of Baroda', BOB: 'Bank of Baroda',
-  CENTBK: 'Central Bank of India',
-  INDBNK: 'Indian Bank',
-  IOBCHN: 'Indian Overseas Bank', IOBNET: 'Indian Overseas Bank',
-  KVBANK: 'Karur Vysya Bank', KVB: 'Karur Vysya Bank',
-  SIBSMS: 'South Indian Bank',
-  DCBBNK: 'DCB Bank',
-  AUBANK: 'AU Small Finance Bank', AUSFB: 'AU Small Finance Bank',
-  BANDHN: 'Bandhan Bank',
-  EQUITAS: 'Equitas Small Finance Bank',
-  UJJIVN: 'Ujjivan Small Finance Bank',
-  UCOBNK: 'UCO Bank',
-  // Payment banks — these are DIFFERENT entity codes from the telecom promo codes below.
-  // e.g. Airtel Payments Bank txn SMS use "AIRBNK"/"AIRPAY", not the plain "AIRTEL" promo code.
-  PAYTM: 'Paytm Payments Bank', PAYTMB: 'Paytm Payments Bank',
-  AIRBNK: 'Airtel Payments Bank', AIRPAY: 'Airtel Payments Bank',
-  JIOPAY: 'Jio Payments Bank', JIOBNK: 'Jio Payments Bank',
-  IPPBNK: 'India Post Payments Bank', IPPB: 'India Post Payments Bank',
-  FINOPB: 'Fino Payments Bank',
-  HSBCIN: 'HSBC', CITIBK: 'Citibank', SCBLTD: 'Standard Chartered', DBSBNK: 'DBS Bank',
+  CANBNK: 'Canara Bank', CANARA: 'Canara Bank',Canara:'Canara bank','CANARA BANK': 'Canara Bank'
 }
 
 const TELECOM_PROMO_REGEX =
   /^(AIRTEL|AIRINF|AIRPRM|AIRTL|VODAFO|VODAF|VDFN|VIINDI|IDEA|BSNL|MTNL|RJIO|JIOSMS|JIOPRO|JIOOFR|JIOCARE|JIOINF|TATAPL|TATASK|TATADO|DISHTV|ACTFIB|HATHWY)/i
 
-
-const GENERIC_BANK_PATTERN = /BANK|BNK|^UPI/i
+const activeBanks = new Set<string>([
+    'Canara bank','Axis bank'
+])
 
 export const isBankSender = (sender: string): boolean => {
   const core = sender.replace(/^[A-Z]{2}-/i, '').replace(/-[A-Z]$/i, '').toUpperCase()
   if (TELECOM_PROMO_REGEX.test(core)) return false
-  if (Object.keys(SENDER_BANK_MAP).some(code => core.includes(code))) return true
-  return GENERIC_BANK_PATTERN.test(core)
+  return activeBanks.has(SENDER_BANK_MAP[core])
 }
 
 export const extractBankFromSender = (sender: string): string => {
@@ -123,9 +91,11 @@ export const syncSmsForUser = async(userId:string,messages:RawSms[])=>{
         await concurrentOllamaCall(newSms.map(m=>({id:m.smsId,body:m.smsBody,sender:m.sender})),
         async (parsed)=>{
             for (const [smsId,transaction] of parsed){
+                const sms = newSms.find(m=>m.smsId===smsId)
+
                 if (!transaction) {
                 result.skipped++
-                console.log(`[SmsSync] SMS ${smsId} not identified as a transaction`)
+                console.log(`[SmsSync] SMS ${smsId} not identified as a transaction|sender: ${sms?.sender} | body: ${sms?.smsBody}`)
                 continue
                 }
                 try{
@@ -159,7 +129,8 @@ export const syncSmsForUser = async(userId:string,messages:RawSms[])=>{
                             accountNumber,
                             transaction.amount,
                             transaction.type,
-                            finalDate
+                            finalDate,
+                            transaction.description
                             )
                         }
                     })

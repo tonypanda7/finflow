@@ -49,6 +49,8 @@ Field rules:
   otherwise null — never invent a date
 - balance: available balance in paise as an integer, or null if not mentioned
 - never include rupee symbols in any field
+- accountNumber: the visible masked digits exactly as shown (often 3–4 digits, sometimes
+  more depending on the bank's masking) — copy them verbatim, don't pad or guess extra digits
 
 Only extract a transaction when money has ACTUALLY moved. Return {"isTransaction": false} for:
 - OTPs, promos, cashback/reward offers, statements, due-date reminders, KYC/loan/card marketing
@@ -78,6 +80,9 @@ SMS (sender: AD-HDFCBK): "Your transaction of Rs.2000 to UPI/paytm@ybl has faile
 
 SMS (sender: JD-AXISBK): "UPI txn of Rs.750 to merchant XYZ was declined. Please retry."
 -> {"isTransaction": false}
+
+SMS (sender: CANBNK): "An amount of INR 1,33,000.00 has been CREDITED to your account XXX862 on 08/07/2026.Total Avail.bal INR 3,35,214.41.- Canara Bank"
+-> {"amount":13300000,"type":"INCOME","accountNumber":"862","bankName":"Canara Bank","description":"Account Credit","dateTime":"2026-07-08T00:00:00.000Z","balance":33521441}
 `
 
 const SinglePrompt = (sender: string, smsBody: string): string => `
@@ -223,19 +228,18 @@ export const chunk_prompt_call = async (sms:SmsInput[]) : Promise<Map<string, Pa
     const prompt=chunkPrompt(sms)
     const results = new Map<string,ParesedTransaction|null>()
     try{
-        const parsed = await CallOllama(prompt,400)
+        const parsed = await CallOllama(prompt,600)
         const items = Array.isArray(parsed)? parsed : parsed.results;
         if (!Array.isArray(items)) throw new Error('Response is not array')
-                if (Array.isArray(items)) {
-                    items.forEach((item: any) => {
-                        if (item.isTransaction === false) {
-                            results.set(item.id, null)
-                        } else {
-                            const validated = is_response_valid(item)
-                            results.set(item.id, validated)
-                        }
-                    })
-                }
+        items.forEach((item: any) => {
+            if (item.isTransaction === false) {
+                results.set(item.id, null)
+            } else {
+                const validated = is_response_valid(item)
+                results.set(item.id, validated)
+            }
+        })
+                
     }catch(err:any){
         console.warn(`Chunk failed, falling back to single:`, err.message)
 
