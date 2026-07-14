@@ -9,6 +9,8 @@ import {
   Alert,
   ActivityIndicator,
   FlatList,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
 import { goalAPI } from '../../services/api'
@@ -107,7 +109,15 @@ export default function GoalDetailScreen({ route, navigation }: any) {
   const progress = insights.progressPct ?? 0
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: '#f8fafc' }}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
+      <ScrollView 
+        style={styles.container} 
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
       <View style={styles.headerCard}>
         <Text style={styles.emoji}>{goal?.emoji || '🎯'}</Text>
         <Text style={styles.name}>{goal?.name}</Text>
@@ -227,7 +237,8 @@ export default function GoalDetailScreen({ route, navigation }: any) {
       <TouchableOpacity style={styles.deleteBtn} onPress={handleDelete}>
         <Text style={styles.deleteBtnText}>Delete Saving Goal</Text>
       </TouchableOpacity>
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   )
 }
 

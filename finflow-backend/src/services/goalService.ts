@@ -1,8 +1,11 @@
 import prisma from "./prisma";
 
-export const getGoalAnalytics = async (goal:{targetAmount:number,savedAmount:number,deadline:Date|null,createdAt:Date}) =>{
+export const getGoalAnalytics =  (goal:{targetAmount:number,savedAmount:number,deadline:Date|null,createdAt:Date}) =>{
     const remaining = goal.targetAmount-goal.savedAmount
-    const progress = remaining > 0 ? Math.round(remaining/goal.targetAmount*100):0
+    const progress = Math.min(
+        Math.round((goal.savedAmount / goal.targetAmount) * 100),
+        100
+    )
 
     if (!goal.deadline||remaining<=0){
         return {progress,remaining,daysLeft:null,weeksRequirement:null,monthsRequirement:null,isOnTrack:remaining<=0,isOverdue:false,status:remaining<=0?'COMPLETED':"NO_DEADLINE"}

@@ -1,24 +1,26 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react'
 import { View, Text, FlatList, StyleSheet, TouchableOpacity, Alert, ActivityIndicator } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect } from '@react-navigation/native'
+import { RefreshCw, Plus } from 'lucide-react-native'
 import { transactionAPI } from '../../services/api'
 import { connectSocket, getSocket } from '../../services/Socket'
+import { useTheme } from '../../theme/ThemeContext'
+import { fonts, RED } from '../../theme/color'
 import TransactionCard from '../../components/TransactionCard'
 import EmptyState from '../../components/EmptyState'
 
 export default function TransactionsScreen({ navigation }: any) {
+  const { colors } = useTheme()
   const [transactions, setTransactions] = useState<any[]>([])
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(false)
   const [hasMore, setHasMore] = useState(true)
-  const [syncing, setSyncing] = useState(false)
   const syncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
-    // Connect socket and listen for real-time events
     connectSocket().then(socket => {
-      // New transaction arrived from sync
-      socket.on('new_transaction', ({ transaction }) => {
+      socket.on('new_transaction', ({ transaction }: any) => {
         setTransactions(prev => {
           const exists = prev.some(t => t.id === transaction.id)
           if (exists) return prev
@@ -26,38 +28,26 @@ export default function TransactionsScreen({ navigation }: any) {
         })
       })
 
-      // Sync finished
-      socket.on('sync_complete', ({ synced, skipped, failed }) => {
-        setSyncing(false)
+      socket.on('sync_complete', ({ synced, skipped, failed }: any) => {
         if (syncTimeoutRef.current) {
           clearTimeout(syncTimeoutRef.current)
           syncTimeoutRef.current = null
         }
-
         let message = `✅ ${synced} new transaction${synced !== 1 ? 's' : ''} synced`
         if (skipped > 0) message += `\n⏭ ${skipped} skipped`
         if (failed > 0) message += `\n❌ ${failed} failed`
         Alert.alert('Sync Complete', message)
-        fetchTransactions(1, true) // Refresh list
+        fetchTransactions(1, true)
       })
-    }).catch(err => {
-      console.error('Socket connection failed:', err)
-    })
+    }).catch(err => console.error('Socket connection failed:', err))
 
-    // Cleanup on unmount
     return () => {
       const socket = getSocket()
       socket?.off('new_transaction')
       socket?.off('sync_complete')
-      if (syncTimeoutRef.current) {
-        clearTimeout(syncTimeoutRef.current)
-      }
+      if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
     }
   }, [])
-
-  const handleSync = () => {
-    navigation.navigate('SmsSync')
-  }
 
   const fetchTransactions = async (pageNum: number, clear = false) => {
     if (loading) return
@@ -65,14 +55,12 @@ export default function TransactionsScreen({ navigation }: any) {
       setLoading(true)
       const res = await transactionAPI.getAll(pageNum)
       const newTxs = res.data.Transaction || []
-
       if (clear) {
         setTransactions(newTxs)
-        setHasMore(newTxs.length >= 20)
       } else {
         setTransactions((prev) => [...prev, ...newTxs])
-        setHasMore(newTxs.length >= 20)
       }
+      setHasMore(newTxs.length >= 20)
       setPage(pageNum)
     } catch (err) {
       console.error('Error fetching transactions:', err)
@@ -88,48 +76,31 @@ export default function TransactionsScreen({ navigation }: any) {
   )
 
   const handleDelete = (id: string) => {
-    Alert.alert(
-      'Delete Transaction',
-      'Are you sure you want to delete this transaction record?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await transactionAPI.delete(id)
-              Alert.alert('Success', 'Transaction deleted')
-              fetchTransactions(1, true) // reload
-            } catch (err) {
-              Alert.alert('Error', 'Failed to delete transaction')
-            }
+    Alert.alert('Delete Transaction', 'Are you sure you want to delete this transaction record?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await transactionAPI.delete(id)
+            fetchTransactions(1, true)
+          } catch (err) {
+            Alert.alert('Error', 'Failed to delete transaction')
           }
-        }
-      ]
-    )
+        },
+      },
+    ])
   }
 
   const loadMore = () => {
-    if (hasMore && !loading) {
-      fetchTransactions(page + 1)
-    }
+    if (hasMore && !loading) fetchTransactions(page + 1)
   }
 
   return (
-    <View style={styles.container}>
-      {/* Sync Banner */}
-      <View style={styles.syncContainer}>
-        <TouchableOpacity
-          style={styles.syncBtn}
-          onPress={handleSync}
-          activeOpacity={0.7}
-        >
-          <Text style={styles.syncText}>🔄 Sync Transactions from SMS</Text>
-        </TouchableOpacity>
-      </View>
-
-      <FlatList
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
+      <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <FlatList
         data={transactions}
         keyExtractor={(item: any) => item.id}
         refreshing={loading && page === 1}
@@ -137,6 +108,29 @@ export default function TransactionsScreen({ navigation }: any) {
         onEndReached={loadMore}
         onEndReachedThreshold={0.3}
         contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}
+        ListHeaderComponent={
+          <View style={styles.header}>
+            <Text style={[styles.display, { color: colors.foreground, fontFamily: fonts.display }]}>Transactions</Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <TouchableOpacity
+                style={[styles.pillBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+                onPress={() => navigation.navigate('AddTransaction')}
+                activeOpacity={0.8}
+              >
+                <Plus size={14} color={colors.mutedForeground} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.pillBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+                onPress={() => navigation.navigate('SmsSync')}
+                activeOpacity={0.8}
+              >
+                <RefreshCw size={13} color={colors.mutedForeground} />
+                <Text style={[styles.pillText, { color: colors.mutedForeground, fontFamily: fonts.body }]}>Sync SMS</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        }
         ListEmptyComponent={
           !loading ? (
             <EmptyState
@@ -147,61 +141,23 @@ export default function TransactionsScreen({ navigation }: any) {
           ) : null
         }
         renderItem={({ item }: any) => (
-          <TransactionCard 
-            transaction={item} 
-            onDelete={handleDelete} 
-          />
+          <TransactionCard transaction={item} onDelete={handleDelete} />
         )}
         ListFooterComponent={
-          loading && page > 1 ? (
-            <ActivityIndicator style={styles.footerLoader} size="small" color="#6366f1" />
-          ) : null
+          loading && page > 1 ? <ActivityIndicator style={styles.footerLoader} size="small" color={RED} /> : null
         }
       />
-    </View>
+      </View>
+    </SafeAreaView>
   )
 }
 
 const styles = StyleSheet.create({
-  container: { 
-    flex: 1, 
-    backgroundColor: '#f8fafc',
-  },
-  syncContainer: {
-    padding: 16,
-    paddingBottom: 8,
-  },
-  syncBtn: {
-    backgroundColor: '#6366f1',
-    borderRadius: 12,
-    padding: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#6366f1',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  syncBtnDisabled: {
-    backgroundColor: '#94a3b8',
-  },
-  syncBtnContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  syncText: { 
-    color: '#ffffff', 
-    fontSize: 15, 
-    fontWeight: '700',
-  },
-  listContent: {
-    padding: 16,
-    paddingTop: 8,
-    paddingBottom: 32,
-  },
-  footerLoader: { 
-    padding: 16,
-  },
+  container: { flex: 1 },
+  listContent: { padding: 16, paddingBottom: 100 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
+  display: { fontSize: 30 },
+  pillBtn: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8 },
+  pillText: { fontSize: 12, marginLeft: 4 },
+  footerLoader: { padding: 16 },
 })

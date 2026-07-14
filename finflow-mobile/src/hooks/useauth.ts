@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react'
 import * as SecureStore from 'expo-secure-store'
 import { authAPI, api } from '../services/api'
+import { disconnectSocket } from '../services/Socket'
 
 interface User {
   id: string
@@ -64,6 +65,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   }
 
   const signOut = async () => {
+    disconnectSocket()
     await SecureStore.deleteItemAsync('token')
     await SecureStore.deleteItemAsync('user')
     setToken(null)

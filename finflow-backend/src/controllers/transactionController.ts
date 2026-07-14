@@ -2,6 +2,7 @@ import { protect,authReq } from "../middleware/authMiddleware";
 import { createTransaction,getTransactions,getOneTransaction,editTransaction,deleteTransaction } from "../services/transactionService";
 import { Response } from "express";
 import { getGoalImpactWarning } from "../services/goalService";
+import { classifyTransaction } from "../services/classificationServices";
 
 export const addTransaction = async (req:authReq,res:Response)=>{
     try{
@@ -21,6 +22,9 @@ export const addTransaction = async (req:authReq,res:Response)=>{
             return res.status(400).json({message:"Invalid Amount"})
         }
         const Transaction = await createTransaction(userId,bankAccountId,type,amount,description,new Date(dateTime),note)
+        classifyTransaction(userId, Transaction.id, Transaction.description).catch(
+          err => console.warn(`[Transaction] Classification failed for ${Transaction.id}: ${err.message}`)
+        )
         const goalWarnings = Transaction.type === 'EXPENSE'
           ? await getGoalImpactWarning(userId, Transaction.amount).catch(() => [])
           : []
@@ -72,7 +76,7 @@ export const updateTransactions = async (req:authReq,res:Response)=>{
             ...(description && {description}),
             ...(dateTime && { dateTime: new Date(dateTime)}),
             ...(note && {note}),
-            ...(category && {category,CategorySource:'Manual'})
+            ...(category && {category,CategorySource:'MANUAL'as const})
         }
         await editTransaction(id,userId,updateData)
         

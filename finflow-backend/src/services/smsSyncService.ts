@@ -21,15 +21,41 @@ export interface SmsSyncResult {
 // a 2-letter carrier prefix, a dash, then a bank code (sometimes with a trailing "-S"/"-T").
 const SENDER_BANK_MAP: Record<string, string> = {
   AXISBK: 'Axis Bank', AXIS: 'Axis Bank',
-  CANBNK: 'Canara Bank', CANARA: 'Canara Bank',Canara:'Canara bank','CANARA BANK': 'Canara Bank'
+  CANBNK: 'Canara Bank', CANARA: 'Canara Bank',Canara:'Canara Bank','CANARA BANK': 'Canara Bank',
+  INDBNK:'Indian Bank'
 }
 
 const TELECOM_PROMO_REGEX =
   /^(AIRTEL|AIRINF|AIRPRM|AIRTL|VODAFO|VODAF|VDFN|VIINDI|IDEA|BSNL|MTNL|RJIO|JIOSMS|JIOPRO|JIOOFR|JIOCARE|JIOINF|TATAPL|TATASK|TATADO|DISHTV|ACTFIB|HATHWY)/i
 
 const activeBanks = new Set<string>([
-    'Canara bank','Axis bank'
+    'Canara Bank','Axis Bank','Indian Bank'
 ])
+
+// ── Normalization helpers ──────────────────────────────────────────────────
+// Canonical bank name map — all known variations → single canonical form
+const CANONICAL_BANK_NAMES: Record<string, string> = {
+  'canara bank': 'Canara Bank',
+  'axis bank': 'Axis Bank',
+  'indian bank': 'Indian Bank',
+  'hdfc bank': 'HDFC Bank',
+  'hdfc': 'HDFC Bank',
+  'icici bank': 'ICICI Bank',
+  'icici': 'ICICI Bank',
+  'sbi': 'State Bank of India',
+  'state bank of india': 'State Bank of India',
+}
+/** Normalize bankName to a canonical form. Case-insensitive, trimmed. */
+const normalizeBankName = (raw: string): string => {
+  const lower = raw.trim().toLowerCase()
+  return CANONICAL_BANK_NAMES[lower] ?? raw.trim()
+}
+/** Normalize accountNumber: strip leading zeros, keep only digits. */
+const normalizeAccountNumber = (raw: string): string => {
+  const digits = raw.replace(/\D/g, '')
+  // Remove leading zeros: "0862" → "862", but keep at least 1 digit
+  return digits.replace(/^0+/, '') || '0'
+}
 
 export const isBankSender = (sender: string): boolean => {
   const core = sender.replace(/^[A-Z]{2}-/i, '').replace(/-[A-Z]$/i, '').toUpperCase()
@@ -46,7 +72,7 @@ export const extractBankFromSender = (sender: string): string => {
 }
 // Matches transaction-related bank SMS — noise filtered first
 const TRANSACTION_BODY_REGEX =
-  /debited|credited|withdrawn|deposited|spent|transfer|rs\.|inr|a\/c|acct|xxxx/i
+  /debited|credited|withdrawn|deposited|spent|transfer|rs\.|inr|a\/c|acct|xxxx|bal/i
 const NOISE_REGEX =
   /otp|password|offer|cashback|reward|loan offer|insurance|newsletter|kyc|minimum due|due date|statement|failed/i
 
@@ -106,12 +132,69 @@ export const syncSmsForUser = async(userId:string,messages:RawSms[])=>{
                     const finalDate = extractedDate && !isNaN(extractedDate.getTime()) && Math.abs(extractedDate.getTime() - deviceDate.getTime()) < ONE_DAY_MS
                     ? extractedDate
                     : deviceDate
-                    const accountNumber = transaction.accountNumber ?? '0000'
-                    const bankName = transaction.bankName ?? extractBankFromSender(sms.sender)
-                    const bankAcc =await prisma.bankAccount.upsert({where:{userId_accountNumber_bankName:{userId,accountNumber,bankName}},
-                        update:{balance:transaction.balance?? 0},
-                        create:{userId,accountNumber,bankName,accountType:'SAVINGS',balance:transaction.balance??0}})
+                    const rawAccountNumber = transaction.accountNumber ?? '0000'
+                    const rawBankName = transaction.bankName ?? extractBankFromSender(sms.sender)
                     
+                    let bankAcc = null
+                    const bankName = normalizeBankName(rawBankName)
+                    const accountNumber = normalizeAccountNumber(rawAccountNumber)
+                    if(accountNumber){
+                        bankAcc = await prisma.bankAccount.findFirst({where:{userId,bankName,accountNumber}}) 
+                    }
+                    if (bankAcc) {
+                      // Yes then use that
+                      bankAcc = await prisma.bankAccount.update({
+                        where: { id: bankAcc.id },
+                        data: {
+                          ...(transaction.balance != null && { balance: transaction.balance }),
+                          lastSyncedAt: new Date()
+                        }
+                      })
+                    }else {
+                      // Step 2: Check if bankName exists for that user
+                      const existingBank = await prisma.bankAccount.findFirst({
+                        where: { userId, bankName }
+                      })
+                      
+                      if (existingBank) {
+                        // Yes then use that acc the first one that comes
+                        bankAcc = existingBank
+                        
+                        // "later update": If existing acc is 'UNKNOWN' and we have a valid accountNumber now, update it
+                        if (bankAcc.accountNumber === 'UNKNOWN' && accountNumber) {
+                          bankAcc = await prisma.bankAccount.update({
+                            where: { id: bankAcc.id },
+                            data: {
+                              accountNumber,
+                              ...(transaction.balance != null && { balance: transaction.balance }),
+                              lastSyncedAt: new Date()
+                            }
+                          })
+                          console.log(`[SmsSync] Upgraded bank account ${bankAcc.id} number from 'UNKNOWN' to '${accountNumber}'`)
+                        } else {
+                          // Just update balance/timestamp
+                          bankAcc = await prisma.bankAccount.update({
+                            where: { id: bankAcc.id },
+                            data: {
+                              ...(transaction.balance != null && { balance: transaction.balance }),
+                              lastSyncedAt: new Date()
+                            }
+                          })
+                        }
+                      } else {
+                        // Step 3: If no (bank name doesn't exist for user) check if acc num is valid
+                        const finalAccNumber = accountNumber || 'UNKNOWN'
+                        bankAcc = await prisma.bankAccount.create({
+                          data: {
+                            userId,
+                            accountNumber: finalAccNumber,
+                            bankName,
+                            accountType: 'SAVINGS',
+                            balance: transaction.balance ?? 0
+                          }
+                        })
+                      }
+                    }
                     const savedTransaction = await prisma.transaction.create({
                         data: {
                             userId,

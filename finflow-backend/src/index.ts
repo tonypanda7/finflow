@@ -13,6 +13,7 @@ import { Server } from 'socket.io'
 import analyticalRouter from './routes/analyticalRoutes'
 import goalRoutes from './routes/goals'
 import billRoutes from './routes/bills'
+import { verifyToken } from './utils/jwt'
 
 
 const app = express()
@@ -22,12 +23,24 @@ export const io = new Server(httpServer, {
     cors: { origin: '*', methods: ['POST', "GET"] }
 })
 
+io.use((socket, next) => {
+    try {
+        const token = socket.handshake.auth?.token
+        if (typeof token !== 'string') {
+            return next(new Error('Authentication required'))
+        }
+
+        const { userId } = verifyToken(token) as { userId: string }
+        socket.data.userId = userId
+        next()
+    } catch {
+        next(new Error('Invalid authentication token'))
+    }
+})
+
 io.on('connection', (socket) => {
     console.log('Client connected:', socket.id)
-
-    socket.on('join', (userId) => {
-        socket.join(userId)
-    })
+    socket.join(socket.data.userId as string)
 
     socket.on('disconnect', () => {
         console.log('Client disconnected:', socket.id)

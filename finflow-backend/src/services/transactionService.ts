@@ -19,9 +19,8 @@ export const getTransactions=async (userId:string,limit:number,offset:number)=>{
 }
 
 export const getOneTransaction=async (userId:string,id:string)=>{
-    return await prisma.transaction.findMany({
+    return await prisma.transaction.findFirst({
         where : {userId,id},
-        orderBy : {dateTime:'desc'},
         include:{
             bankAccount:{select:{bankName:true,accountType:true}}
         }

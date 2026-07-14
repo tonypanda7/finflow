@@ -1,31 +1,18 @@
 import React, { useState, useCallback } from 'react'
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Switch, Alert, ActivityIndicator } from 'react-native'
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
+import { ChevronLeft, Sparkles, ArrowUpRight, ArrowDownLeft } from 'lucide-react-native'
+import { useTheme } from '../../theme/ThemeContext'
+import { fonts, RED, GREEN } from '../../theme/color'
 import { reviewAPI } from '../../services/api'
-import TransactionCard from '../../components/TransactionCard'
-import EmptyState from '../../components/EmptyState'
+import { CATEGORY_META, REVIEW_CATEGORIES } from '../../theme/categories'
 
-const VALID_CATEGORIES = [
-  { label: '🍔 Food', value: 'FOOD' },
-  { label: '🚗 Transport', value: 'TRANSPORT' },
-  { label: '🛍️ Shopping', value: 'SHOPPING' },
-  { label: '💊 Health', value: 'HEALTH' },
-  { label: '💡 Utilities', value: 'UTILITIES' },
-  { label: '🎬 Entertainment', value: 'ENTERTAINMENT' },
-  { label: '💰 Salary', value: 'SALARY' },
-  { label: '📈 Investment', value: 'INVESTMENT' },
-  { label: '🔄 Transfer', value: 'TRANSFER' },
-  { label: '📦 Other', value: 'OTHER' },
-]
-
-export default function ReviewScreen() {
+export default function ReviewScreen({ navigation }: any) {
+  const { colors } = useTheme()
   const [loading, setLoading] = useState(true)
   const [queue, setQueue] = useState<any[]>([])
-  const [expandedId, setExpandedId] = useState<string | null>(null)
-  
-  // Correction State for currently expanded transaction
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
-  const [applyToAll, setApplyToAll] = useState(false)
+  const [selected, setSelected] = useState<Record<string, string>>({})
+  const [applyToAll, setApplyToAll] = useState<Record<string, boolean>>({})
   const [submittingId, setSubmittingId] = useState<string | null>(null)
 
   const fetchQueue = async () => {
@@ -41,44 +28,21 @@ export default function ReviewScreen() {
     }
   }
 
-  useFocusEffect(
-    useCallback(() => {
-      fetchQueue()
-      setExpandedId(null)
-      setSelectedCategory(null)
-      setApplyToAll(false)
-    }, [])
-  )
+  useFocusEffect(useCallback(() => { fetchQueue() }, []))
 
-  const handleCardPress = (tx: any) => {
-    if (expandedId === tx.id) {
-      setExpandedId(null)
-      setSelectedCategory(null)
-    } else {
-      setExpandedId(tx.id)
-      setSelectedCategory(tx.category !== 'UNIDENTIFIED' ? tx.category : 'OTHER')
-    }
-  }
+  const dismiss = (id: string) => setQueue((p) => p.filter((t) => t.id !== id))
 
-  const handleConfirm = async (txId: string) => {
-    if (!selectedCategory) {
-      Alert.alert('Error', 'Please select a category')
+  const handleConfirm = async (tx: any) => {
+    const category = selected[tx.id]
+    if (!category) {
+      Alert.alert('Select a category', 'Please choose a category before confirming.')
       return
     }
-
     try {
-      setSubmittingId(txId)
-      await reviewAPI.correct(txId, selectedCategory, applyToAll)
-      
-      Alert.alert('Success', 'Transaction category confirmed')
-      
-      // Reset state and refetch
-      setExpandedId(null)
-      setSelectedCategory(null)
-      setApplyToAll(false)
-      fetchQueue()
+      setSubmittingId(tx.id)
+      await reviewAPI.correct(tx.id, category, !!applyToAll[tx.id])
+      dismiss(tx.id)
     } catch (err: any) {
-      console.error('Failed to correct category:', err)
       Alert.alert('Error', err.response?.data?.message || 'Failed to update category')
     } finally {
       setSubmittingId(null)
@@ -87,226 +51,134 @@ export default function ReviewScreen() {
 
   if (loading && queue.length === 0) {
     return (
-      <View style={styles.loader}>
-        <ActivityIndicator size="large" color="#6366f1" />
+      <View style={[styles.loader, { backgroundColor: colors.background }]}>
+        <ActivityIndicator size="large" color={RED} />
       </View>
     )
   }
 
   return (
-    <View style={styles.container}>
-      <FlatList
-        data={queue}
-        keyExtractor={(item) => item.id}
-        refreshing={loading}
-        onRefresh={fetchQueue}
-        contentContainerStyle={styles.listContent}
-        ListEmptyComponent={
-          <EmptyState
-            icon="🎉"
-            title="All caught up!"
-            message="No transactions need review. Your classifications are fully up to date."
-          />
-        }
-        renderItem={({ item }) => {
-          const isExpanded = expandedId === item.id
-          const isSubmitting = submittingId === item.id
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <View style={styles.header}>
+          <TouchableOpacity
+            onPress={() => navigation.goBack()}
+            style={[styles.backBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+          >
+            <ChevronLeft size={18} color={colors.foreground} />
+          </TouchableOpacity>
+          <View>
+            <Text style={[styles.titleLg, { color: colors.foreground, fontFamily: fonts.display }]}>AI Review</Text>
+            <Text style={[styles.caption, { color: colors.mutedForeground, marginTop: 1, fontFamily: fonts.body }]}>Transactions needing your input</Text>
+          </View>
+        </View>
 
-          return (
-            <View style={styles.cardContainer}>
-              {/* Review Reason Alert Banner */}
-              <View style={styles.reasonBanner}>
-                <Text style={styles.reasonText}>
-                  🤔 Review Reason: {item.reviewReason || 'Check classification'}
-                </Text>
-              </View>
+        {queue.length === 0 ? (
+          <View style={{ alignItems: 'center', paddingVertical: 60 }}>
+            <View style={[styles.doneIconWrap, { backgroundColor: GREEN + '18' }]}>
+              <Sparkles size={28} color={GREEN} />
+            </View>
+            <Text style={[styles.bodyBold, { color: colors.foreground, fontFamily: fonts.bodySemi }]}>All caught up!</Text>
+            <Text style={[styles.caption, { color: colors.mutedForeground, marginTop: 4, fontFamily: fonts.body }]}>No pending transactions to review</Text>
+          </View>
+        ) : (
+          queue.map((tx) => {
+            const isIncome = tx.type === 'INCOME'
+            const isSubmitting = submittingId === tx.id
+            const activeCat = selected[tx.id]
+            const dateLabel = new Date(tx.dateTime).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+            return (
+              <View key={tx.id} style={[styles.card, { backgroundColor: colors.card, borderColor: RED + '30' }]}>
+                <View style={styles.cardTop}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.bodyBold, { color: colors.foreground, fontFamily: fonts.bodySemi }]}>{tx.description}</Text>
+                    <Text style={[styles.caption, { color: colors.mutedForeground, marginTop: 2, fontFamily: fonts.body }]}>
+                      {tx.bankAccount?.bankName ?? 'Unknown account'} · {dateLabel}
+                    </Text>
+                    {tx.reviewReason && (
+                      <Text style={[styles.caption, { color: RED, marginTop: 4, fontFamily: fonts.bodyMedium }]}>{tx.reviewReason}</Text>
+                    )}
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    {isIncome ? <ArrowDownLeft size={13} color={GREEN} /> : <ArrowUpRight size={13} color={colors.foreground} />}
+                    <Text style={[styles.monoSm, { color: isIncome ? GREEN : colors.foreground, fontFamily: fonts.monoSemi, marginLeft: 2 }]}>
+                      {isIncome ? '+' : '−'} ₹{(Math.abs(tx.amount) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    </Text>
+                  </View>
+                </View>
 
-              <TransactionCard 
-                transaction={item}
-                onPress={handleCardPress}
-              />
-
-              {isExpanded && (
-                <View style={styles.expandedPanel}>
-                  <Text style={styles.panelTitle}>Select Correct Category</Text>
-                  
-                  <View style={styles.categoriesGrid}>
-                    {VALID_CATEGORIES.map((cat) => (
+                <Text style={[styles.labelCaps, { color: colors.mutedForeground, marginBottom: 8, fontFamily: fonts.bodyBold }]}>SELECT CATEGORY</Text>
+                <View style={styles.chipsRow}>
+                  {REVIEW_CATEGORIES.map((cat) => {
+                    const active = activeCat === cat
+                    const meta = CATEGORY_META[cat]
+                    return (
                       <TouchableOpacity
-                        key={cat.value}
-                        style={[
-                          styles.categoryBtn,
-                          selectedCategory === cat.value && styles.categoryBtnActive
-                        ]}
-                        onPress={() => setSelectedCategory(cat.value)}
+                        key={cat}
+                        onPress={() => setSelected((p) => ({ ...p, [tx.id]: cat }))}
+                        style={[styles.chip, { backgroundColor: active ? colors.foreground : colors.muted }]}
                       >
-                        <Text style={[
-                          styles.categoryBtnText,
-                          selectedCategory === cat.value && styles.categoryBtnTextActive
-                        ]}>
-                          {cat.label}
+                        <Text style={[styles.chipText, { color: active ? colors.card : colors.mutedForeground, fontFamily: fonts.bodySemi }]}>
+                          {meta.label}
                         </Text>
                       </TouchableOpacity>
-                    ))}
-                  </View>
+                    )
+                  })}
+                </View>
 
-                  {/* Apply to All similar transaction toggle */}
-                  <View style={styles.toggleRow}>
-                    <View style={styles.toggleTextContainer}>
-                      <Text style={styles.toggleLabel}>Apply to similar transactions</Text>
-                      <Text style={styles.toggleSub}>
-                        Updates other past transactions with the same merchant/description
-                      </Text>
-                    </View>
-                    <Switch
-                      value={applyToAll}
-                      onValueChange={setApplyToAll}
-                      trackColor={{ false: '#cbd5e1', true: '#a5b4fc' }}
-                      thumbColor={applyToAll ? '#6366f1' : '#f4f3f4'}
-                    />
-                  </View>
+                <TouchableOpacity
+                  onPress={() => setApplyToAll((p) => ({ ...p, [tx.id]: !p[tx.id] }))}
+                  style={styles.applyAllRow}
+                  activeOpacity={0.7}
+                >
+                  <View style={[styles.checkbox, { borderColor: colors.border, backgroundColor: applyToAll[tx.id] ? colors.foreground : 'transparent' }]} />
+                  <Text style={[styles.caption, { color: colors.mutedForeground, marginLeft: 8, flex: 1, fontFamily: fonts.body }]}>
+                    Apply to similar transactions from this merchant
+                  </Text>
+                </TouchableOpacity>
 
-                  {/* Action Button */}
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
                   <TouchableOpacity
-                    style={[styles.confirmBtn, isSubmitting && styles.confirmBtnDisabled]}
-                    onPress={() => handleConfirm(item.id)}
-                    disabled={isSubmitting}
+                    onPress={() => handleConfirm(tx)}
+                    disabled={!activeCat || isSubmitting}
+                    style={[styles.primaryBtn, { flex: 1, backgroundColor: colors.foreground, opacity: activeCat ? 1 : 0.4 }]}
                   >
                     {isSubmitting ? (
-                      <ActivityIndicator color="#ffffff" size="small" />
+                      <ActivityIndicator size="small" color={colors.card} />
                     ) : (
-                      <Text style={styles.confirmBtnText}>Confirm Classification</Text>
+                      <Text style={[styles.chipText, { color: colors.card, fontFamily: fonts.bodyBold }]}>Confirm</Text>
                     )}
                   </TouchableOpacity>
+                  <TouchableOpacity onPress={() => dismiss(tx.id)} style={[styles.primaryBtn, { flex: 1, backgroundColor: colors.muted }]}>
+                    <Text style={[styles.chipText, { color: colors.foreground, fontFamily: fonts.bodyBold }]}>Skip</Text>
+                  </TouchableOpacity>
                 </View>
-              )}
-            </View>
-          )
-        }}
-      />
+              </View>
+            )
+          })
+        )}
+      </ScrollView>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f8fafc',
-  },
-  loader: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#f8fafc',
-  },
-  listContent: {
-    padding: 16,
-    paddingBottom: 32,
-  },
-  cardContainer: {
-    backgroundColor: '#ffffff',
-    borderRadius: 12,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    overflow: 'hidden',
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  reasonBanner: {
-    backgroundColor: '#fef3c7',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: '#fde68a',
-  },
-  reasonText: {
-    color: '#b45309',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  expandedPanel: {
-    padding: 16,
-    borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
-    backgroundColor: '#faf5ff',
-  },
-  panelTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0f172a',
-    marginBottom: 12,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  categoriesGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 16,
-  },
-  categoryBtn: {
-    backgroundColor: '#ffffff',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  categoryBtnActive: {
-    backgroundColor: '#e0e7ff',
-    borderColor: '#6366f1',
-  },
-  categoryBtnText: {
-    fontSize: 13,
-    color: '#475569',
-    fontWeight: '500',
-  },
-  categoryBtnTextActive: {
-    color: '#4f46e5',
-    fontWeight: '600',
-  },
-  toggleRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-    marginBottom: 16,
-  },
-  toggleTextContainer: {
-    flex: 1,
-    paddingRight: 16,
-  },
-  toggleLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#334155',
-  },
-  toggleSub: {
-    fontSize: 11,
-    color: '#64748b',
-    marginTop: 2,
-  },
-  confirmBtn: {
-    backgroundColor: '#6366f1',
-    borderRadius: 8,
-    padding: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  confirmBtnDisabled: {
-    backgroundColor: '#94a3b8',
-  },
-  confirmBtnText: {
-    color: '#ffffff',
-    fontSize: 14,
-    fontWeight: '700',
-  },
+  loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  scrollContent: { padding: 16, paddingBottom: 32 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 20 },
+  backBtn: { width: 36, height: 36, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  doneIconWrap: { width: 64, height: 64, borderRadius: 20, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
+  card: { borderWidth: 1, borderRadius: 16, padding: 16, marginBottom: 12 },
+  cardTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, marginBottom: 10 },
+  chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
+  chip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
+  chipText: { fontSize: 12 },
+  applyAllRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(128,128,128,0.2)' },
+  checkbox: { width: 16, height: 16, borderRadius: 4, borderWidth: 1.5 },
+  primaryBtn: { borderRadius: 14, paddingVertical: 12, alignItems: 'center' },
+  titleLg: { fontSize: 24 },
+  bodyBold: { fontSize: 14 },
+  caption: { fontSize: 12 },
+  labelCaps: { fontSize: 10, letterSpacing: 1.2 },
+  monoSm: { fontSize: 13 },
 })

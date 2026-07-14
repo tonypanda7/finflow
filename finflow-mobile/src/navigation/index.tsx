@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { NavigationContainer } from '@react-navigation/native'
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
-import { ActivityIndicator, View, Text, StyleSheet, TouchableOpacity } from 'react-native'
+import { ActivityIndicator, View, Text, StyleSheet, TouchableOpacity, StatusBar } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as Linking from 'expo-linking'
 import { Home, ReceiptText, LayoutGrid, Settings as SettingsIcon } from 'lucide-react-native'
@@ -46,10 +46,10 @@ const TAB_ITEMS = [
 function CustomTabBar({ state, navigation, reviewCount }: any) {
   const { dark } = useTheme()
   const insets = useSafeAreaInsets()
-  const barBg = dark ? '#FFFFFF' : '#111111'
-  const activePillBg = dark ? '#000000' : '#FFFFFF'
+  const barBg = dark ? '#5d5959f8' : '#111111'
+  const activePillBg = dark ? '#111111' : '#FFFFFF'
   const activeText = dark ? '#FFFFFF' : '#0D0D0D'
-  const inactiveIcon = dark ? 'rgba(0,0,0,0.5)' : 'rgba(255,255,255,0.6)'
+  const inactiveIcon = dark ? 'rgba(0, 0, 0, 0.4)' : 'rgba(255, 255, 255, 0.6)'
 
   return (
     <View style={[styles.tabBarWrap, { bottom: Math.max(12, insets.bottom + 6) }]}>
@@ -116,7 +116,7 @@ const AppTabs = () => {
 
 export const Navigation = () => {
   const { token, loading } = useAuth()
-  const { colors } = useTheme()
+  const { colors, dark } = useTheme()
 
   if (loading) {
     return (
@@ -128,6 +128,11 @@ export const Navigation = () => {
 
   return (
     <NavigationContainer linking={linking}>
+      <StatusBar
+        barStyle={dark ? 'light-content' : 'dark-content'}
+        backgroundColor={colors.background}
+        translucent={false}
+      />
       <Stack.Navigator
         screenOptions={{
           headerStyle: { backgroundColor: colors.card },

@@ -9,10 +9,23 @@ import {
   getBillsForCalendar
 } from '../services/billService'
 
+const parseDateOnly = (value: unknown): Date | null => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+
+  const [year, month, day] = value.split('-').map(Number)
+  const date = new Date(year, month - 1, day, 12)
+
+  return date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day
+    ? date
+    : null
+}
+
 export const addBill = async (req: authReq, res: Response) => {
   try {
     const { name, amount, dueDate, frequency, description, reminderDays } = req.body
-
+    const parsedDate =parseDateOnly(dueDate)
     if (!name || !amount || !dueDate || !frequency) {
       return res.status(400).json({ message: 'Name, amount, dueDate and frequency are required' })
     }
@@ -23,9 +36,14 @@ export const addBill = async (req: authReq, res: Response) => {
       return res.status(400).json({ message: 'Amount must be a positive integer in paise' })
     }
 
+    if (!parsedDate ) {
+      return res.status(400).json({ message: 'Date not valid' })
+    }
+
+
     const bill = await createBill(
       req.userId!, name, amount,
-      new Date(dueDate), frequency, description,
+      parsedDate, frequency, description,
       reminderDays ?? 3
     )
 

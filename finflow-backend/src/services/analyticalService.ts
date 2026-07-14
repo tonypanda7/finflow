@@ -60,7 +60,7 @@ export const getMonthlyWeeklyAnalytics= async(userId : string , year :number, mo
     cursor.setHours(0,0,0,0)
 
     let weekNum =1 
-    while(cursor<=startMonth){
+    while(cursor<=endMonth){
         const weekStart = new Date(cursor)
         const weekEnd = new Date(cursor)
         weekEnd.setDate(weekEnd.getDate()+6)
@@ -95,13 +95,13 @@ export const getMonthlyWeeklyAnalytics= async(userId : string , year :number, mo
 }
 
 export const getMonthlyAnalytics = async(userId:string)=>{
-    const twelveMonthsAgo = new Date()
-    twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth()-11)
-    twelveMonthsAgo.setDate(1)
-    twelveMonthsAgo.setHours(0,0,0,0)
+    const fiveMonthsAgo = new Date()
+    fiveMonthsAgo.setMonth(fiveMonthsAgo.getMonth()-4)
+    fiveMonthsAgo.setDate(1)
+    fiveMonthsAgo.setHours(0,0,0,0)
 
     const transactions = await prisma.transaction.findMany({
-        where:{userId,dateTime:{gte:twelveMonthsAgo}},
+        where:{userId,dateTime:{gte:fiveMonthsAgo}},
         select:{type:true,amount:true,dateTime:true}
     })
 
@@ -113,15 +113,16 @@ export const getMonthlyAnalytics = async(userId:string)=>{
         'Jul','Aug','Sep','Oct','Nov','Dec'
     ]
 
-    for (let i=0; i<11;i++){
+    for (let i=0; i<5;i++){
         const date = new Date()
+        date.setDate(1)
         date.setMonth(date.getMonth()-i)
         const key = `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`
         months[key]={income:0,expense:0,net:0,label:MONTH_SHORT[date.getMonth()],month:key}
     }
 
     transactions.forEach(tx=>{
-        const txTime = toIST(new Date(tx.dateTime))
+        const txTime = new Date(tx.dateTime)
         const key = `${txTime.getFullYear()}-${String(txTime.getMonth()+1).padStart(2,'0')}`
         if(!months[key]) return
         if(tx.type==='EXPENSE') months[key].expense+=tx.amount
@@ -132,7 +133,7 @@ export const getMonthlyAnalytics = async(userId:string)=>{
         m.net=m.income-m.expense
     })
 
-    return Object.values(months)
+    return Object.values(months).sort((a, b) => a.month.localeCompare(b.month))
 }
 
 export const getCategoryAnalytics = async(userId:string,month?:string)=>{
@@ -204,7 +205,7 @@ export const getMonthlySummary = async(userId:string) => {
     const expenseChange = lastMonth.expense>0 ? Math.round((thisMonth.expense-lastMonth.expense)/lastMonth.expense*100) : 0
     const daysElapsed = new Date().getDate()
 
-    const avgDailySpend = daysElapsed>0 ? Math.round(thisMonth.expense/daysElapsed*100) : 0
+    const avgDailySpend = daysElapsed>0 ? Math.round(thisMonth.expense/daysElapsed) : 0
 
     return {
         thisMonth,

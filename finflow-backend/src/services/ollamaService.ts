@@ -42,15 +42,14 @@ Field rules:
 - amount: positive integer in paise (Rs.350.50 = 35050)
 - type: "INCOME" if credited/Cr, "EXPENSE" if debited/Dr/spent, "TRANSFER" if money moved
   between the user's own accounts/wallets (e.g. "own account transfer", self IMPS)
-- accountNumber: last 4 digits as a string, or null if the SMS doesn't contain one
+- accountNumber: the masked/visible digits of the account number as a string, or null if the SMS doesn't contain one
 - bankName: full bank name if identifiable from body or sender, else null — do NOT guess
 - description: merchant name, payee, or transaction reference, kept short
 - dateTime: ISO 8601 string ONLY if a date/time is explicitly present in the SMS text,
   otherwise null — never invent a date
 - balance: available balance in paise as an integer, or null if not mentioned
 - never include rupee symbols in any field
-- accountNumber: the visible masked digits exactly as shown (often 3–4 digits, sometimes
-  more depending on the bank's masking) — copy them verbatim, don't pad or guess extra digits
+- for accountNumber: copy the visible masked digits exactly as shown — don't pad or guess
 
 Only extract a transaction when money has ACTUALLY moved. Return {"isTransaction": false} for:
 - OTPs, promos, cashback/reward offers, statements, due-date reminders, KYC/loan/card marketing
@@ -94,7 +93,7 @@ If this is a transaction SMS return:
 {
   "amount": <integer in paise>,
   "type": <"INCOME" | "EXPENSE" | "TRANSFER">,
-  "accountNumber": <last 4 digits as string, or null>,
+  "accountNumber": <masked digits string, or null>,
   "bankName": <string, or null>,
   "description": <string>,
   "dateTime": <ISO 8601 string, or null>,

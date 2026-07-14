@@ -8,8 +8,31 @@ import {
   ScrollView,
   Alert,
   ActivityIndicator,
+  Modal,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native'
 import { billAPI } from '../../services/api'
+
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+]
+const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
+
+const formatDateKey = (date: Date) => {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+const formatDisplayDate = (dateKey: string) => {
+  if (!dateKey) return 'Choose a date'
+  return new Date(`${dateKey}T00:00:00`).toLocaleDateString('en-IN', {
+    day: 'numeric', month: 'long', year: 'numeric',
+  })
+}
 
 export default function AddBillScreen({ navigation }: any) {
   const [name, setName] = useState('')
@@ -19,6 +42,22 @@ export default function AddBillScreen({ navigation }: any) {
   const [reminderDays, setReminderDays] = useState('3')
   const [description, setDescription] = useState('')
   const [loading, setLoading] = useState(false)
+  const [calendarVisible, setCalendarVisible] = useState(false)
+  const [calendarMonth, setCalendarMonth] = useState(() => new Date())
+
+  const openCalendar = () => {
+    setCalendarMonth(dueDate ? new Date(`${dueDate}T00:00:00`) : new Date())
+    setCalendarVisible(true)
+  }
+
+  const selectDate = (day: number) => {
+    setDueDate(formatDateKey(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), day)))
+    setCalendarVisible(false)
+  }
+
+  const changeMonth = (amount: number) => {
+    setCalendarMonth((current) => new Date(current.getFullYear(), current.getMonth() + amount, 1))
+  }
 
   const handleSubmit = async () => {
     if (!name || !amount || !dueDate) {
@@ -34,13 +73,6 @@ export default function AddBillScreen({ navigation }: any) {
 
     // Convert Rupees to Paise
     const amountPaise = Math.round(parsedAmount * 100)
-
-    // Validate due date (YYYY-MM-DD)
-    const dateRegex = /^\d{4}-\d{2}-\d{2}$/
-    if (!dateRegex.test(dueDate)) {
-      Alert.alert('Error', 'Please enter a valid date in YYYY-MM-DD format (e.g. 2026-07-28)')
-      return
-    }
 
     const parsedReminderDays = parseInt(reminderDays)
     if (isNaN(parsedReminderDays) || parsedReminderDays < 0) {
@@ -69,92 +101,145 @@ export default function AddBillScreen({ navigation }: any) {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.iconDisplay}>📅</Text>
-
-      <View style={styles.formGroup}>
-        <Text style={styles.label}>Bill Name *</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="e.g. Electricity Bill, Rent, Netflix"
-          value={name}
-          onChangeText={setName}
-        />
-      </View>
-
-      <View style={styles.formGroup}>
-        <Text style={styles.label}>Amount (₹) *</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="e.g. 1500"
-          value={amount}
-          onChangeText={setAmount}
-          keyboardType="numeric"
-        />
-      </View>
-
-      <View style={styles.formGroup}>
-        <Text style={styles.label}>First Due Date *</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Format: YYYY-MM-DD (e.g. 2026-07-28)"
-          value={dueDate}
-          onChangeText={setDueDate}
-        />
-      </View>
-
-      <View style={styles.formGroup}>
-        <Text style={styles.label}>Billing Frequency</Text>
-        <View style={styles.frequencyGrid}>
-          {['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'].map(freq => (
-            <TouchableOpacity
-              key={freq}
-              style={[styles.freqBtn, frequency === freq && styles.freqBtnSelected]}
-              onPress={() => setFrequency(freq)}
-            >
-              <Text style={[styles.freqText, frequency === freq && styles.freqTextSelected]}>
-                {freq}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </View>
-
-      <View style={styles.formGroup}>
-        <Text style={styles.label}>Send Reminder Days Before *</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="e.g. 3"
-          value={reminderDays}
-          onChangeText={setReminderDays}
-          keyboardType="numeric"
-        />
-      </View>
-
-      <View style={styles.formGroup}>
-        <Text style={styles.label}>Description (Optional)</Text>
-        <TextInput
-          style={[styles.input, styles.textArea]}
-          placeholder="e.g. Shared apartment rent"
-          value={description}
-          onChangeText={setDescription}
-          multiline
-          numberOfLines={3}
-        />
-      </View>
-
-      <TouchableOpacity
-        style={styles.submitBtn}
-        onPress={handleSubmit}
-        disabled={loading}
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: '#ffffff' }}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
+      <ScrollView 
+        style={styles.container} 
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
       >
-        {loading ? (
-          <ActivityIndicator color="#ffffff" />
-        ) : (
-          <Text style={styles.submitBtnText}>Add Bill Reminder</Text>
-        )}
-      </TouchableOpacity>
-    </ScrollView>
+        <Text style={styles.iconDisplay}>📅</Text>
+
+        <View style={styles.formGroup}>
+          <Text style={styles.label}>Bill Name *</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="e.g. Electricity Bill, Rent, Netflix"
+            value={name}
+            onChangeText={setName}
+          />
+        </View>
+
+        <View style={styles.formGroup}>
+          <Text style={styles.label}>Amount (₹) *</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="e.g. 1500"
+            value={amount}
+            onChangeText={setAmount}
+            keyboardType="numeric"
+          />
+        </View>
+
+        <View style={styles.formGroup}>
+          <Text style={styles.label}>First Due Date *</Text>
+          <TouchableOpacity style={styles.datePicker} onPress={openCalendar} activeOpacity={0.75}>
+            <Text style={[styles.datePickerText, !dueDate && styles.datePickerPlaceholder]}>
+              {formatDisplayDate(dueDate)}
+            </Text>
+            <Text style={styles.calendarIcon}>▣</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.formGroup}>
+          <Text style={styles.label}>Billing Frequency</Text>
+          <View style={styles.frequencyGrid}>
+            {['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'].map(freq => (
+              <TouchableOpacity
+                key={freq}
+                style={[styles.freqBtn, frequency === freq && styles.freqBtnSelected]}
+                onPress={() => setFrequency(freq)}
+              >
+                <Text style={[styles.freqText, frequency === freq && styles.freqTextSelected]}>
+                  {freq}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+
+        <View style={styles.formGroup}>
+          <Text style={styles.label}>Send Reminder Days Before *</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="e.g. 3"
+            value={reminderDays}
+            onChangeText={setReminderDays}
+            keyboardType="numeric"
+          />
+        </View>
+
+        <View style={styles.formGroup}>
+          <Text style={styles.label}>Description (Optional)</Text>
+          <TextInput
+            style={[styles.input, styles.textArea]}
+            placeholder="e.g. Shared apartment rent"
+            value={description}
+            onChangeText={setDescription}
+            multiline
+            numberOfLines={3}
+          />
+        </View>
+
+        <TouchableOpacity
+          style={styles.submitBtn}
+          onPress={handleSubmit}
+          disabled={loading}
+        >
+          {loading ? (
+            <ActivityIndicator color="#ffffff" />
+          ) : (
+            <Text style={styles.submitBtnText}>Add Bill Reminder</Text>
+          )}
+        </TouchableOpacity>
+
+        <Modal
+          visible={calendarVisible}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setCalendarVisible(false)}
+        >
+          <TouchableOpacity 
+            style={styles.modalBackdrop} 
+            activeOpacity={1} 
+            onPressOut={() => setCalendarVisible(false)}
+          >
+            <TouchableOpacity 
+              activeOpacity={1} 
+              style={styles.calendarModal}
+            >
+              <View style={styles.calendarHeader}>
+                <TouchableOpacity onPress={() => changeMonth(-1)} style={styles.monthButton}>
+                  <Text style={styles.monthButtonText}>‹</Text>
+                </TouchableOpacity>
+                <Text style={styles.monthTitle}>{MONTH_NAMES[calendarMonth.getMonth()]} {calendarMonth.getFullYear()}</Text>
+                <TouchableOpacity onPress={() => changeMonth(1)} style={styles.monthButton}>
+                  <Text style={styles.monthButtonText}>›</Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.calendarGrid}>
+                {WEEKDAYS.map((weekday) => <Text key={weekday} style={styles.weekday}>{weekday}</Text>)}
+                {Array.from({ length: new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1).getDay() }).map((_, index) => (
+                  <View key={`blank-${index}`} style={styles.calendarDay} />
+                ))}
+                {Array.from({ length: new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 0).getDate() }, (_, index) => index + 1).map((day) => {
+                  const dateKey = formatDateKey(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), day))
+                  const selected = dateKey === dueDate
+                  return (
+                    <TouchableOpacity key={dateKey} style={[styles.calendarDay, selected && styles.calendarDaySelected]} onPress={() => selectDate(day)}>
+                      <Text style={[styles.calendarDayText, selected && styles.calendarDayTextSelected]}>{day}</Text>
+                    </TouchableOpacity>
+                  )
+                })}
+              </View>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </Modal>
+      </ScrollView>
+    </KeyboardAvoidingView>
   )
 }
 
@@ -165,6 +250,10 @@ const styles = StyleSheet.create({
   formGroup: { marginBottom: 20 },
   label: { fontSize: 14, fontWeight: '600', color: '#334155', marginBottom: 8 },
   input: { borderWidth: 1.5, borderColor: '#e2e8f0', borderRadius: 12, padding: 12, fontSize: 15, color: '#0f172a', backgroundColor: '#f8fafc' },
+  datePicker: { minHeight: 50, borderWidth: 1.5, borderColor: '#e2e8f0', borderRadius: 12, paddingHorizontal: 12, backgroundColor: '#f8fafc', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  datePickerText: { fontSize: 15, color: '#0f172a' },
+  datePickerPlaceholder: { color: '#94a3b8' },
+  calendarIcon: { fontSize: 19, color: '#475569' },
   textArea: { height: 80, textAlignVertical: 'top' },
   frequencyGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   freqBtn: { flex: 1, minWidth: 70, height: 44, borderRadius: 10, borderWidth: 1.5, borderColor: '#e2e8f0', justifyContent: 'center', alignItems: 'center', backgroundColor: '#f8fafc' },
@@ -173,4 +262,16 @@ const styles = StyleSheet.create({
   freqTextSelected: { color: '#6366f1' },
   submitBtn: { backgroundColor: '#0f172a', borderRadius: 12, padding: 16, alignItems: 'center', marginTop: 12 },
   submitBtnText: { color: '#ffffff', fontSize: 16, fontWeight: '700' },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.5)', justifyContent: 'center', padding: 20 },
+  calendarModal: { backgroundColor: '#ffffff', borderRadius: 20, padding: 20 },
+  calendarHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
+  monthButton: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#f1f5f9', alignItems: 'center', justifyContent: 'center' },
+  monthButtonText: { fontSize: 28, lineHeight: 30, color: '#334155' },
+  monthTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
+  calendarGrid: { flexDirection: 'row', flexWrap: 'wrap' },
+  weekday: { width: '14.285%', textAlign: 'center', fontSize: 12, fontWeight: '700', color: '#64748b', paddingBottom: 8 },
+  calendarDay: { width: '14.285%', aspectRatio: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 18 },
+  calendarDaySelected: { backgroundColor: '#0f172a' },
+  calendarDayText: { fontSize: 14, color: '#334155' },
+  calendarDayTextSelected: { color: '#ffffff', fontWeight: '700' },
 })

@@ -1,6 +1,38 @@
 import React, { useState } from 'react'
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, Alert, ActivityIndicator } from 'react-native'
+import {
+  View,
+  Text,
+  StyleSheet,
+  TextInput,
+  TouchableOpacity,
+  ScrollView,
+  Alert,
+  ActivityIndicator,
+  Modal,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native'
 import { goalAPI } from '../../services/api'
+
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+]
+const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
+
+const formatDateKey = (date: Date) => {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+const formatDisplayDate = (dateKey: string) => {
+  if (!dateKey) return 'Choose a date (Optional)'
+  return new Date(`${dateKey}T00:00:00`).toLocaleDateString('en-IN', {
+    day: 'numeric', month: 'long', year: 'numeric',
+  })
+}
 
 export default function AddGoalScreen({ navigation }: any) {
   const [name, setName] = useState('')
@@ -9,6 +41,22 @@ export default function AddGoalScreen({ navigation }: any) {
   const [description, setDescription] = useState('')
   const [deadline, setDeadline] = useState('')
   const [loading, setLoading] = useState(false)
+  const [calendarVisible, setCalendarVisible] = useState(false)
+  const [calendarMonth, setCalendarMonth] = useState(() => new Date())
+
+  const openCalendar = () => {
+    setCalendarMonth(deadline ? new Date(`${deadline}T00:00:00`) : new Date())
+    setCalendarVisible(true)
+  }
+
+  const selectDate = (day: number) => {
+    setDeadline(formatDateKey(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), day)))
+    setCalendarVisible(false)
+  }
+
+  const changeMonth = (amount: number) => {
+    setCalendarMonth((current) => new Date(current.getFullYear(), current.getMonth() + amount, 1))
+  }
 
   const handleSubmit = async () => {
     if (!name || !targetAmount) {
@@ -55,79 +103,132 @@ export default function AddGoalScreen({ navigation }: any) {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.emojiDisplay}>{emoji}</Text>
-
-      <View style={styles.formGroup}>
-        <Text style={styles.label}>Select Emoji</Text>
-        <View style={styles.emojiGrid}>
-          {['🎯', '🚗', '✈️', '🏠', '💍', '💻', '🎓', '🏥', '🏖️', '💰'].map(em => (
-            <TouchableOpacity
-              key={em}
-              style={[styles.emojiBtn, emoji === em && styles.emojiBtnSelected]}
-              onPress={() => setEmoji(em)}
-            >
-              <Text style={styles.emojiText}>{em}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </View>
-
-      <View style={styles.formGroup}>
-        <Text style={styles.label}>Goal Name *</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="e.g. New Laptop, Vacation to Goa"
-          value={name}
-          onChangeText={setName}
-        />
-      </View>
-
-      <View style={styles.formGroup}>
-        <Text style={styles.label}>Target Amount (₹) *</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="e.g. 50000"
-          value={targetAmount}
-          onChangeText={setTargetAmount}
-          keyboardType="numeric"
-        />
-      </View>
-
-      <View style={styles.formGroup}>
-        <Text style={styles.label}>Deadline Date (Optional)</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Format: YYYY-MM-DD (e.g. 2026-12-31)"
-          value={deadline}
-          onChangeText={setDeadline}
-        />
-      </View>
-
-      <View style={styles.formGroup}>
-        <Text style={styles.label}>Description (Optional)</Text>
-        <TextInput
-          style={[styles.input, styles.textArea]}
-          placeholder="e.g. Saving for Apple MacBook Pro 16-inch"
-          value={description}
-          onChangeText={setDescription}
-          multiline
-          numberOfLines={3}
-        />
-      </View>
-
-      <TouchableOpacity
-        style={styles.submitBtn}
-        onPress={handleSubmit}
-        disabled={loading}
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: '#ffffff' }}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
+      <ScrollView 
+        style={styles.container} 
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
       >
-        {loading ? (
-          <ActivityIndicator color="#ffffff" />
-        ) : (
-          <Text style={styles.submitBtnText}>Create Goal</Text>
-        )}
-      </TouchableOpacity>
-    </ScrollView>
+        <Text style={styles.emojiDisplay}>{emoji}</Text>
+
+        <View style={styles.formGroup}>
+          <Text style={styles.label}>Select Emoji</Text>
+          <View style={styles.emojiGrid}>
+            {['🎯', '🚗', '✈️', '🏠', '💍', '💻', '🎓', '🏥', '🏖️', '💰'].map(em => (
+              <TouchableOpacity
+                key={em}
+                style={[styles.emojiBtn, emoji === em && styles.emojiBtnSelected]}
+                onPress={() => setEmoji(em)}
+              >
+                <Text style={styles.emojiText}>{em}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+
+        <View style={styles.formGroup}>
+          <Text style={styles.label}>Goal Name *</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="e.g. New Laptop, Vacation to Goa"
+            value={name}
+            onChangeText={setName}
+          />
+        </View>
+
+        <View style={styles.formGroup}>
+          <Text style={styles.label}>Target Amount (₹) *</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="e.g. 50000"
+            value={targetAmount}
+            onChangeText={setTargetAmount}
+            keyboardType="numeric"
+          />
+        </View>
+
+        <View style={styles.formGroup}>
+          <Text style={styles.label}>Deadline Date (Optional)</Text>
+          <TouchableOpacity style={styles.datePicker} onPress={openCalendar} activeOpacity={0.75}>
+            <Text style={[styles.datePickerText, !deadline && styles.datePickerPlaceholder]}>
+              {formatDisplayDate(deadline)}
+            </Text>
+            <Text style={styles.calendarIcon}>▣</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.formGroup}>
+          <Text style={styles.label}>Description (Optional)</Text>
+          <TextInput
+            style={[styles.input, styles.textArea]}
+            placeholder="e.g. Saving for Apple MacBook Pro 16-inch"
+            value={description}
+            onChangeText={setDescription}
+            multiline
+            numberOfLines={3}
+          />
+        </View>
+
+        <TouchableOpacity
+          style={styles.submitBtn}
+          onPress={handleSubmit}
+          disabled={loading}
+        >
+          {loading ? (
+            <ActivityIndicator color="#ffffff" />
+          ) : (
+            <Text style={styles.submitBtnText}>Create Goal</Text>
+          )}
+        </TouchableOpacity>
+
+        <Modal
+          visible={calendarVisible}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setCalendarVisible(false)}
+        >
+          <TouchableOpacity 
+            style={styles.modalBackdrop} 
+            activeOpacity={1} 
+            onPressOut={() => setCalendarVisible(false)}
+          >
+            <TouchableOpacity 
+              activeOpacity={1} 
+              style={styles.calendarModal}
+            >
+              <View style={styles.calendarHeader}>
+                <TouchableOpacity onPress={() => changeMonth(-1)} style={styles.monthButton}>
+                  <Text style={styles.monthButtonText}>‹</Text>
+                </TouchableOpacity>
+                <Text style={styles.monthTitle}>{MONTH_NAMES[calendarMonth.getMonth()]} {calendarMonth.getFullYear()}</Text>
+                <TouchableOpacity onPress={() => changeMonth(1)} style={styles.monthButton}>
+                  <Text style={styles.monthButtonText}>›</Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.calendarGrid}>
+                {WEEKDAYS.map((weekday) => <Text key={weekday} style={styles.weekday}>{weekday}</Text>)}
+                {Array.from({ length: new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1).getDay() }).map((_, index) => (
+                  <View key={`blank-${index}`} style={styles.calendarDay} />
+                ))}
+                {Array.from({ length: new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 0).getDate() }, (_, index) => index + 1).map((day) => {
+                  const dateKey = formatDateKey(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), day))
+                  const selected = dateKey === deadline
+                  return (
+                    <TouchableOpacity key={dateKey} style={[styles.calendarDay, selected && styles.calendarDaySelected]} onPress={() => selectDate(day)}>
+                      <Text style={[styles.calendarDayText, selected && styles.calendarDayTextSelected]}>{day}</Text>
+                    </TouchableOpacity>
+                  )
+                })}
+              </View>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </Modal>
+      </ScrollView>
+    </KeyboardAvoidingView>
   )
 }
 
@@ -162,6 +263,28 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: '#0f172a',
     backgroundColor: '#f8fafc',
+  },
+  datePicker: {
+    minHeight: 50,
+    borderWidth: 1.5,
+    borderColor: '#e2e8f0',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    backgroundColor: '#f8fafc',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  datePickerText: {
+    fontSize: 15,
+    color: '#0f172a',
+  },
+  datePickerPlaceholder: {
+    color: '#94a3b8',
+  },
+  calendarIcon: {
+    fontSize: 19,
+    color: '#475569',
   },
   textArea: {
     height: 80,
@@ -200,6 +323,71 @@ const styles = StyleSheet.create({
   submitBtnText: {
     color: '#ffffff',
     fontSize: 16,
+    fontWeight: '700',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  calendarModal: {
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    padding: 20,
+  },
+  calendarHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  monthButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  monthButtonText: {
+    fontSize: 28,
+    lineHeight: 30,
+    color: '#334155',
+  },
+  monthTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  calendarGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  weekday: {
+    width: '14.285%',
+    textAlign: 'center',
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#64748b',
+    paddingBottom: 8,
+  },
+  calendarDay: {
+    width: '14.285%',
+    aspectRatio: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 18,
+  },
+  calendarDaySelected: {
+    backgroundColor: '#0f172a',
+  },
+  calendarDayText: {
+    fontSize: 14,
+    color: '#334155',
+  },
+  calendarDayTextSelected: {
+    color: '#ffffff',
     fontWeight: '700',
   },
 })

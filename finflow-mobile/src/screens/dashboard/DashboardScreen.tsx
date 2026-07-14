@@ -1,55 +1,62 @@
 import React, { useState, useCallback } from 'react'
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native'
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Dimensions } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect } from '@react-navigation/native'
+import { LineChart, PieChart } from 'react-native-gifted-charts'
+import { Wifi, Plus, ArrowUpRight, ArrowDownLeft } from 'lucide-react-native'
 import { useAuth } from '../../hooks/useauth'
-import { bankAPI, transactionAPI, reviewAPI } from '../../services/api'
-import AmountText from '../../components/AmountText'
+import { useTheme } from '../../theme/ThemeContext'
+import { fonts, RED, GREEN } from '../../theme/color'
+import { transactionAPI, reviewAPI, analyticsAPI } from '../../services/api'
 import TransactionCard from '../../components/TransactionCard'
 import EmptyState from '../../components/EmptyState'
 
+const { width: SCREEN_WIDTH } = Dimensions.get('window')
+const PIE_COLORS = ['#e8384f', '#6366f1', '#f59e0b', '#06b6d4', '#22c55e', '#8b5cf6', '#ec4899', '#14b8a6']
+
+type Period = 'daily' | 'monthly'
+
 export default function DashboardScreen({ navigation }: any) {
   const { user } = useAuth()
+  const { colors, dark } = useTheme()
   const [loading, setLoading] = useState(true)
-  const [totalBalance, setTotalBalance] = useState(0)
-  const [recentTransactions, setRecentTransactions] = useState<any[]>([])
-  const [recentIncome, setRecentIncome] = useState(0)
-  const [recentExpense, setRecentExpense] = useState(0)
   const [reviewCount, setReviewCount] = useState(0)
+  const [recentTransactions, setRecentTransactions] = useState<any[]>([])
+
+  const [summary, setSummary] = useState<any>(null)
+  const [period, setPeriod] = useState<Period>('monthly')
+  const [daily, setDaily] = useState<any[]>([])
+  const [monthly, setMonthly] = useState<any[]>([])
+  const [categories, setCategories] = useState<any[]>([])
 
   const fetchDashboardData = async () => {
     try {
       setLoading(true)
-      
-      const [accountsRes, transactionsRes, reviewCountRes] = await Promise.all([
-        bankAPI.getAll(),
+      const now = new Date()
+      const monthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+
+      const [
+        transactionsRes,
+        reviewCountRes,
+        summaryRes,
+        dailyRes,
+        monthlyRes,
+        categoriesRes,
+      ] = await Promise.all([
         transactionAPI.getAll(1),
-        reviewAPI.getCount().catch(() => ({ data: { transactionsCount: 0 } }))
+        reviewAPI.getCount().catch(() => ({ data: { transactionsCount: 0 } })),
+        analyticsAPI.summary().catch(() => ({ data: { data: null } })),
+        analyticsAPI.daily(now.getFullYear(), now.getMonth() + 1).catch(() => ({ data: { data: [] } })),
+        analyticsAPI.monthly().catch(() => ({ data: { data: [] } })),
+        analyticsAPI.categories(monthStr).catch(() => ({ data: { data: [] } })),
       ])
 
-      // 1. Calculate net balance across accounts
-      const accounts = accountsRes.data.acc || []
-      const total = accounts.reduce((sum: number, acc: any) => sum + acc.balance, 0)
-      setTotalBalance(total)
-
-      // 2. Extract transactions and calculate income/expense summary
-      const transactions = transactionsRes.data.Transaction || []
-      setRecentTransactions(transactions.slice(0, 5))
-
-      let incomeSum = 0
-      let expenseSum = 0
-      // Sum up income/expense from the recent transactions (page 1) to show a summary
-      transactions.forEach((tx: any) => {
-        if (tx.type === 'INCOME') {
-          incomeSum += tx.amount
-        } else if (tx.type === 'EXPENSE') {
-          expenseSum += tx.amount
-        }
-      })
-      setRecentIncome(incomeSum)
-      setRecentExpense(expenseSum)
-
-      // 3. Set review count
+      setRecentTransactions((transactionsRes.data.Transaction || []).slice(0, 4))
       setReviewCount(reviewCountRes.data.transactionsCount || 0)
+      setSummary(summaryRes.data.data)
+      setDaily(dailyRes.data.data || [])
+      setMonthly(monthlyRes.data.data || [])
+      setCategories(categoriesRes.data.data || [])
     } catch (error) {
       console.error('Error loading dashboard data:', error)
     } finally {
@@ -63,274 +70,289 @@ export default function DashboardScreen({ navigation }: any) {
     }, [])
   )
 
-  if (loading && totalBalance === 0 && recentTransactions.length === 0) {
+  if (loading && !summary && recentTransactions.length === 0) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#6366f1" />
+      <View style={[styles.loadingContainer, { backgroundColor: colors.background }]}>
+        <ActivityIndicator size="large" color={RED} />
       </View>
     )
   }
 
+  const thisMonth = summary?.thisMonth
+  const expense = thisMonth?.expense ?? 0
+  const income = thisMonth?.income ?? 0
+  const savings = income - expense
+  const expenseChange = summary?.expenseChange ?? 0
+
+  // Chart data — single "amount spent" series, matching design's area/line chart
+  const chartSource = period === 'daily' ? daily : monthly
+  const chartData = chartSource.map((d: any, i: number) => ({
+    value: (d.expense ?? 0) / 100,
+    label: period === 'daily'
+      ? (i % 5 === 0 ? new Date(d.date).getDate().toString() : '')
+      : (d.label || (d.month ? d.month.slice(5) : '')),
+  }))
+  const maxChartValue = Math.max(...chartData.map((d) => d.value), 100)
+
+  const pieData = categories.slice(0, 6).map((c: any, i: number) => ({
+    value: c.percentage,
+    color: PIE_COLORS[i % PIE_COLORS.length],
+    text: '',
+  }))
+  const chartW = SCREEN_WIDTH - 80
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
-      {/* Header Greeting */}
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
+      <ScrollView
+        style={{ backgroundColor: colors.background }}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+      {/* Header */}
       <View style={styles.header}>
         <View>
-          <Text style={styles.greeting}>Welcome back,</Text>
-          <Text style={styles.userName}>{user?.name || 'Finflow User'}</Text>
+          <Text style={[styles.labelCaps, { color: colors.mutedForeground, fontFamily: fonts.bodyBold }]}>WELCOME BACK,</Text>
+          <Text style={[styles.display, { color: colors.foreground, fontFamily: fonts.display }]}>{user?.name || 'Finflow User'}</Text>
         </View>
-        {reviewCount > 0 && (
-          <TouchableOpacity 
-            style={styles.reviewAlertBadge}
-            onPress={() => navigation.navigate('Review')}
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <TouchableOpacity
+            style={[styles.pillBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+            onPress={() => navigation.navigate('AddTransaction')}
+            activeOpacity={0.8}
           >
-            <Text style={styles.reviewAlertText}>⚠️ {reviewCount} Review</Text>
+            <Plus size={13} color={colors.mutedForeground} />
           </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.pillBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+            onPress={() => navigation.navigate('SmsSync')}
+            activeOpacity={0.8}
+          >
+            <Wifi size={13} color={colors.mutedForeground} />
+            <Text style={[styles.caption, { color: colors.mutedForeground, marginLeft: 4, fontFamily: fonts.body }]}>Sync SMS</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* AI Review alert (kept from existing workflow) */}
+      {reviewCount > 0 && (
+        <TouchableOpacity
+          style={[styles.reviewBanner, { backgroundColor: RED + '14', borderColor: RED + '30' }]}
+          onPress={() => navigation.navigate('Review')}
+          activeOpacity={0.8}
+        >
+          <Text style={[styles.caption, { color: RED, fontFamily: fonts.bodySemi, flex: 1 }]}>
+            {reviewCount} transaction{reviewCount !== 1 ? 's' : ''} need review
+          </Text>
+          <ArrowUpRight size={14} color={RED} />
+        </TouchableOpacity>
+      )}
+
+      {/* Expense Card */}
+      <View style={[styles.expenseCard, { backgroundColor: dark ? '#1e1e1e' : '#0d0d0d' }]}>
+        <Text style={{ color: RED, fontSize: 10, fontFamily: fonts.bodyBold, letterSpacing: 2 }}>THIS MONTH'S EXPENSE</Text>
+        <Text style={[styles.monoXl, { color: '#ffffff', marginTop: 8, fontFamily: fonts.monoSemi }]}>
+          ₹{(expense / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}>
+          <Text style={{ color: 'rgba(255,255,255,0.4)', fontSize: 12, fontFamily: fonts.body }}>vs last month</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            {expenseChange >= 0
+              ? <ArrowUpRight size={12} color={RED} />
+              : <ArrowDownLeft size={12} color={GREEN} />}
+            <Text style={{ color: expenseChange >= 0 ? RED : GREEN, fontSize: 12, fontFamily: fonts.bodyBold }}>
+              {Math.abs(expenseChange)}%
+            </Text>
+          </View>
+        </View>
+        <View style={{ flexDirection: 'row', gap: 12, marginTop: 16 }}>
+          <View style={styles.expenseStat}>
+            <Text style={styles.expenseStatLabel}>INCOME</Text>
+            <Text style={[styles.monoBase, { color: '#ffffff', marginTop: 2, fontFamily: fonts.monoSemi }]}>
+              ₹{(income / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+            </Text>
+          </View>
+          <View style={styles.expenseStat}>
+            <Text style={styles.expenseStatLabel}>SAVINGS</Text>
+            <Text style={[styles.monoBase, { color: '#ffffff', marginTop: 2, fontFamily: fonts.monoSemi }]}>
+              ₹{(savings / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      {/* Analytics */}
+      <View style={{ marginTop: 20 }}>
+        <View style={styles.sectionHeaderRow}>
+          <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: fonts.bodySemi }]}>Analytics</Text>
+          <View style={[styles.segmentBg, { backgroundColor: colors.muted }]}>
+            {(['daily', 'monthly'] as Period[]).map((p) => (
+              <TouchableOpacity
+                key={p}
+                onPress={() => setPeriod(p)}
+                style={[styles.segmentBtn, period === p && { backgroundColor: colors.foreground }]}
+              >
+                <Text style={[styles.segmentText, { color: period === p ? colors.card : colors.mutedForeground, fontFamily: fonts.bodyBold }]}>
+                  {p.charAt(0).toUpperCase() + p.slice(1)}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, paddingVertical: 16, paddingHorizontal: 12 }]}>
+          {chartData.length > 0 ? (
+            <>
+              {/* Legend & Y-Axis Label */}
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, paddingHorizontal: 4 }}>
+                <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: fonts.bodyBold, letterSpacing: 1.5 }}>
+                  EXPENSE (₹)
+                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: RED }} />
+                  <Text style={{ fontSize: 11, color: colors.foreground, fontFamily: fonts.body, fontWeight: '500' }}>
+                    Spending
+                  </Text>
+                </View>
+              </View>
+
+              <LineChart
+                data={chartData}
+                width={chartW - 60}
+                height={160}
+                curved
+                areaChart
+                color={RED}
+                startFillColor={RED}
+                startOpacity={0.22}
+                endOpacity={0.02}
+                thickness={2}
+                rulesColor={colors.border}
+                rulesType="dashed"
+                rulesThickness={1}
+                xAxisThickness={1}
+                xAxisColor={colors.border}
+                yAxisThickness={1}
+                yAxisColor={colors.border}
+                yAxisTextStyle={{ fontSize: 9, color: colors.mutedForeground, fontFamily: fonts.mono }}
+                yAxisLabelWidth={45}
+                formatYLabel={(val) => '₹' + Math.round(Number(val))}
+                noOfSections={3}
+                maxValue={maxChartValue * 1.15}
+                xAxisLabelTextStyle={{ fontSize: 9, color: colors.mutedForeground, fontFamily: fonts.mono }}
+                isAnimated
+                pointerConfig={{
+                  pointerStripUptoDataPoint: true,
+                  pointerStripColor: RED + '88',
+                  pointerStripWidth: 2,
+                  strokeDashArray: [2, 5],
+                  pointerColor: RED,
+                  radius: 4,
+                  pointerLabelComponent: (items: any) => {
+                    if (!items || !items[0]) return null
+                    return (
+                      <View
+                        style={{
+                          paddingHorizontal: 8,
+                          paddingVertical: 4,
+                          borderRadius: 6,
+                          backgroundColor: '#121212',
+                          borderWidth: 1,
+                          borderColor: RED + '80',
+                          position: 'absolute',
+                          left: -40,
+                          top: -45,
+                          shadowColor: '#000',
+                          shadowOffset: { width: 0, height: 2 },
+                          shadowOpacity: 0.5,
+                          shadowRadius: 3,
+                          elevation: 5,
+                        }}
+                      >
+                        <Text style={{ color: '#ffffff', fontSize: 10, fontFamily: fonts.monoSemi }}>
+                          ₹{Number(items[0].value).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                        </Text>
+                      </View>
+                    )
+                  },
+                }}
+              />
+
+              {/* X-Axis Label */}
+              <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: fonts.bodyBold, textAlign: 'center', marginTop: 12, letterSpacing: 1.5 }}>
+                {period === 'daily' ? 'DAYS OF THE MONTH' : 'LAST 5 MONTHS'}
+              </Text>
+            </>
+          ) : (
+            <Text style={[styles.caption, { color: colors.mutedForeground, textAlign: 'center', paddingVertical: 40, fontFamily: fonts.body }]}>
+              No data for this period yet
+            </Text>
+          )}
+        </View>
+      </View>
+
+      {/* Category */}
+      <View style={{ marginTop: 20 }}>
+        <Text style={[styles.sectionTitle, { color: colors.foreground, marginBottom: 12, fontFamily: fonts.bodySemi }]}>Category</Text>
+        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          {pieData.length > 0 ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <PieChart data={pieData} radius={55} innerRadius={38} innerCircleColor={colors.card} />
+              <View style={{ flex: 1, marginLeft: 16, gap: 8 }}>
+                {categories.slice(0, 6).map((cat: any, i: number) => (
+                  <View key={cat.category} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: PIE_COLORS[i % PIE_COLORS.length] }} />
+                    <Text style={[styles.captionSm, { color: colors.foreground, flex: 1, fontFamily: fonts.body }]} numberOfLines={1}>{cat.category}</Text>
+                    <Text style={[styles.captionMono, { color: colors.mutedForeground, fontFamily: fonts.mono }]}>{cat.percentage}%</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          ) : (
+            <Text style={[styles.caption, { color: colors.mutedForeground, textAlign: 'center', paddingVertical: 20, fontFamily: fonts.body }]}>
+              No spending recorded this month yet
+            </Text>
+          )}
+        </View>
+      </View>
+
+      {/* Recent */}
+      <View style={{ marginTop: 20 }}>
+        <View style={styles.sectionHeaderRow}>
+          <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: fonts.bodySemi }]}>Recent</Text>
+          <TouchableOpacity onPress={() => navigation.navigate('Transactions')}>
+            <Text style={[styles.caption, { color: RED, fontFamily: fonts.bodySemi }]}>See All</Text>
+          </TouchableOpacity>
+        </View>
+        {recentTransactions.length === 0 ? (
+          <EmptyState icon="✨" title="No transactions yet" message="Transactions synced from SMS or added manually will appear here." />
+        ) : (
+          recentTransactions.map((tx: any) => <TransactionCard key={tx.id} transaction={tx} />)
         )}
       </View>
-
-      {/* Net Worth Card */}
-      <View style={styles.balanceCard}>
-        <Text style={styles.balanceTitle}>Net Worth</Text>
-        <AmountText paise={totalBalance} style={styles.balanceAmount} />
-      </View>
-
-      {/* Income / Expense Summary Row */}
-      <View style={styles.summaryRow}>
-        <View style={[styles.summaryCard, styles.incomeCard]}>
-          <Text style={styles.summaryCardLabel}>Recent Income</Text>
-          <AmountText paise={recentIncome} type="INCOME" style={styles.summaryCardValue} />
-        </View>
-        <View style={[styles.summaryCard, styles.expenseCard]}>
-          <Text style={styles.summaryCardLabel}>Recent Expense</Text>
-          <AmountText paise={recentExpense} type="EXPENSE" style={styles.summaryCardValue} />
-        </View>
-      </View>
-
-      {/* Quick Actions Grid */}
-      <Text style={styles.sectionTitle}>Quick Actions</Text>
-      <View style={styles.actionsGrid}>
-        <TouchableOpacity 
-          style={styles.actionBtn} 
-          onPress={() => navigation.navigate('AddTransaction')}
-        >
-          <Text style={styles.actionBtnIcon}>➕</Text>
-          <Text style={styles.actionBtnText}>Add Expense</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity 
-          style={styles.actionBtn} 
-          onPress={() => navigation.navigate('SmsSync')}
-        >
-          <Text style={styles.actionBtnIcon}>🔄</Text>
-          <Text style={styles.actionBtnText}>Sync SMS</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity 
-          style={[styles.actionBtn, reviewCount > 0 && styles.actionBtnAlert]} 
-          onPress={() => navigation.navigate('Review')}
-        >
-          <Text style={styles.actionBtnIcon}>🧠</Text>
-          <Text style={styles.actionBtnText}>AI Review</Text>
-          {reviewCount > 0 && (
-            <View style={styles.actionBadgeCount}>
-              <Text style={styles.actionBadgeCountText}>{reviewCount}</Text>
-            </View>
-          )}
-        </TouchableOpacity>
-      </View>
-
-      {/* Recent Activity Section */}
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>Recent Activity</Text>
-        <TouchableOpacity onPress={() => navigation.navigate('Transactions')}>
-          <Text style={styles.seeAllText}>See All</Text>
-        </TouchableOpacity>
-      </View>
-
-      {recentTransactions.length === 0 ? (
-        <EmptyState
-          icon="✨"
-          title="No transactions yet"
-          message="Transactions synced from SMS or added manually will appear here."
-        />
-      ) : (
-        recentTransactions.map((tx: any) => (
-          <TransactionCard
-            key={tx.id}
-            transaction={tx}
-          />
-        ))
-      )}
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   )
 }
 
 const styles = StyleSheet.create({
-  container: { 
-    flex: 1, 
-    backgroundColor: '#f8fafc',
-  },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 32,
-  },
-  loadingContainer: { 
-    flex: 1, 
-    justifyContent: 'center', 
-    alignItems: 'center',
-    backgroundColor: '#f8fafc',
-  },
-  header: { 
-    flexDirection: 'row', 
-    justifyContent: 'space-between', 
-    alignItems: 'center', 
-    marginVertical: 16,
-  },
-  greeting: { 
-    fontSize: 14, 
-    color: '#64748b',
-    fontWeight: '500',
-  },
-  userName: { 
-    fontSize: 22, 
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  reviewAlertBadge: {
-    backgroundColor: '#fffbeb',
-    borderWidth: 1,
-    borderColor: '#fde68a',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 20,
-  },
-  reviewAlertText: {
-    color: '#b45309',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  balanceCard: { 
-    backgroundColor: '#0f172a', 
-    borderRadius: 16, 
-    padding: 24, 
-    marginBottom: 16,
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    elevation: 4,
-  },
-  balanceTitle: { 
-    color: '#94a3b8', 
-    fontSize: 12, 
-    fontWeight: '600',
-    textTransform: 'uppercase', 
-    letterSpacing: 1,
-    marginBottom: 6,
-  },
-  balanceAmount: { 
-    color: '#ffffff', 
-    fontSize: 32, 
-    fontWeight: '700',
-  },
-  summaryRow: {
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 20,
-  },
-  summaryCard: {
-    flex: 1,
-    backgroundColor: '#ffffff',
-    borderRadius: 12,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#f1f5f9',
-  },
-  incomeCard: {
-    borderLeftWidth: 4,
-    borderLeftColor: '#10b981',
-  },
-  expenseCard: {
-    borderLeftWidth: 4,
-    borderLeftColor: '#ef4444',
-  },
-  summaryCardLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#64748b',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 4,
-  },
-  summaryCardValue: {
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  sectionTitle: { 
-    fontSize: 16, 
-    fontWeight: '700',
-    color: '#0f172a',
-    marginBottom: 12,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  actionsGrid: { 
-    flexDirection: 'row', 
-    justifyContent: 'space-between', 
-    gap: 10, 
-    marginBottom: 24,
-  },
-  actionBtn: { 
-    flex: 1, 
-    backgroundColor: '#ffffff', 
-    paddingVertical: 14, 
-    paddingHorizontal: 8,
-    borderRadius: 12, 
-    alignItems: 'center', 
-    borderWidth: 1, 
-    borderColor: '#e2e8f0',
-    position: 'relative',
-  },
-  actionBtnAlert: {
-    borderColor: '#fde68a',
-    backgroundColor: '#fffdf5',
-  },
-  actionBtnIcon: {
-    fontSize: 20,
-    marginBottom: 6,
-  },
-  actionBtnText: { 
-    fontWeight: '600', 
-    fontSize: 12,
-    color: '#334155',
-  },
-  actionBadgeCount: {
-    position: 'absolute',
-    top: -5,
-    right: -5,
-    backgroundColor: '#ef4444',
-    borderRadius: 10,
-    minWidth: 18,
-    height: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 4,
-  },
-  actionBadgeCountText: {
-    color: '#ffffff',
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  sectionHeader: { 
-    flexDirection: 'row', 
-    justifyContent: 'space-between', 
-    alignItems: 'center', 
-    marginBottom: 12,
-  },
-  seeAllText: { 
-    color: '#6366f1', 
-    fontWeight: '600',
-    fontSize: 14,
-  },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  scrollContent: { padding: 16, paddingBottom: 100 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
+  pillBtn: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8 },
+  reviewBanner: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 16 },
+  expenseCard: { backgroundColor: '#0d0d0d', borderRadius: 20, padding: 20 },
+  expenseStat: { flex: 1, backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 14, padding: 12 },
+  expenseStatLabel: { color: 'rgba(255,255,255,0.45)', fontSize: 10, letterSpacing: 1.5, fontWeight: '600' },
+  sectionHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  card: { borderWidth: 1, borderRadius: 16, padding: 16 },
+  segmentBg: { flexDirection: 'row', borderRadius: 12, padding: 4, gap: 4 },
+  segmentBtn: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 9 },
+  segmentText: { fontSize: 12 },
+  display: { fontSize: 30, marginTop: 2 },
+  sectionTitle: { fontSize: 16 },
+  labelCaps: { fontSize: 10, letterSpacing: 1.5 },
+  caption: { fontSize: 12 },
+  captionSm: { fontSize: 11 },
+  captionMono: { fontSize: 11 },
+  monoXl: { fontSize: 30 },
+  monoBase: { fontSize: 15 },
 })
