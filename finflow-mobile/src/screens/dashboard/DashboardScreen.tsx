@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react'
+import React, { useState, useCallback, useEffect, useMemo } from 'react'
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Dimensions } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect } from '@react-navigation/native'
@@ -14,7 +14,7 @@ import EmptyState from '../../components/EmptyState'
 const { width: SCREEN_WIDTH } = Dimensions.get('window')
 const PIE_COLORS = ['#e8384f', '#6366f1', '#f59e0b', '#06b6d4', '#22c55e', '#8b5cf6', '#ec4899', '#14b8a6']
 
-type Period = 'daily' | 'monthly'
+type Period = 'daily' | 'weekly' | 'monthly'
 
 export default function DashboardScreen({ navigation }: any) {
   const { user } = useAuth()
@@ -26,27 +26,35 @@ export default function DashboardScreen({ navigation }: any) {
   const [summary, setSummary] = useState<any>(null)
   const [period, setPeriod] = useState<Period>('monthly')
   const [daily, setDaily] = useState<any[]>([])
+  const [weekly, setWeekly] = useState<any[]>([])
   const [monthly, setMonthly] = useState<any[]>([])
   const [categories, setCategories] = useState<any[]>([])
+  const [selectedPoint, setSelectedPoint] = useState<any>(null)
 
+  useEffect(() => {
+    setSelectedPoint(null)
+  }, [period])
   const fetchDashboardData = async () => {
     try {
       setLoading(true)
       const now = new Date()
       const monthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+      const localDateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 
       const [
         transactionsRes,
         reviewCountRes,
         summaryRes,
         dailyRes,
+        weeklyRes,
         monthlyRes,
         categoriesRes,
       ] = await Promise.all([
         transactionAPI.getAll(1),
         reviewAPI.getCount().catch(() => ({ data: { transactionsCount: 0 } })),
         analyticsAPI.summary().catch(() => ({ data: { data: null } })),
-        analyticsAPI.daily(now.getFullYear(), now.getMonth() + 1).catch(() => ({ data: { data: [] } })),
+        analyticsAPI.daily(now.getFullYear(), now.getMonth() + 1, localDateStr).catch(() => ({ data: { data: [] } })),
+        analyticsAPI.weekly(now.getFullYear(), now.getMonth() + 1).catch(() => ({ data: { data: [] } })),
         analyticsAPI.monthly().catch(() => ({ data: { data: [] } })),
         analyticsAPI.categories(monthStr).catch(() => ({ data: { data: [] } })),
       ])
@@ -55,6 +63,7 @@ export default function DashboardScreen({ navigation }: any) {
       setReviewCount(reviewCountRes.data.transactionsCount || 0)
       setSummary(summaryRes.data.data)
       setDaily(dailyRes.data.data || [])
+      setWeekly(weeklyRes.data.data || [])
       setMonthly(monthlyRes.data.data || [])
       setCategories(categoriesRes.data.data || [])
     } catch (error) {
@@ -70,14 +79,6 @@ export default function DashboardScreen({ navigation }: any) {
     }, [])
   )
 
-  if (loading && !summary && recentTransactions.length === 0) {
-    return (
-      <View style={[styles.loadingContainer, { backgroundColor: colors.background }]}>
-        <ActivityIndicator size="large" color={RED} />
-      </View>
-    )
-  }
-
   const thisMonth = summary?.thisMonth
   const expense = thisMonth?.expense ?? 0
   const income = thisMonth?.income ?? 0
@@ -85,13 +86,37 @@ export default function DashboardScreen({ navigation }: any) {
   const expenseChange = summary?.expenseChange ?? 0
 
   // Chart data — single "amount spent" series, matching design's area/line chart
-  const chartSource = period === 'daily' ? daily : monthly
-  const chartData = chartSource.map((d: any, i: number) => ({
-    value: (d.expense ?? 0) / 100,
-    label: period === 'daily'
-      ? (i % 5 === 0 ? new Date(d.date).getDate().toString() : '')
-      : (d.label || (d.month ? d.month.slice(5) : '')),
-  }))
+  const chartSource = period === 'daily' ? daily : period === 'weekly' ? weekly : monthly
+  const chartData = chartSource.map((d: any, i: number) => {
+    let label = '';
+    let fullLabel = '';
+    if (period === 'daily') {
+      if (d.date) {
+        const parts = d.date.split('-');
+        if (parts.length === 3) {
+          const day = parseInt(parts[2], 10);
+          label = String(day);
+          
+          const year = parseInt(parts[0], 10);
+          const month = parseInt(parts[1], 10) - 1;
+          const dateObj = new Date(year, month, day);
+          fullLabel = isNaN(dateObj.getTime()) ? d.date : dateObj.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+        }
+      }
+    } else if (period === 'weekly') {
+      label = d.label ? d.label.split(' ')[0] + ' ' + d.label.split(' ')[1] : '';
+      fullLabel = d.label || '';
+    } else {
+      label = d.label || (d.month ? d.month.slice(5) : '');
+      fullLabel = d.label || d.month || '';
+    }
+    return {
+      value: (d.expense ?? 0) / 100,
+      label: label,
+      fullLabel: fullLabel,
+      index: i,
+    };
+  })
   const maxChartValue = Math.max(...chartData.map((d) => d.value), 100)
 
   const pieData = categories.slice(0, 6).map((c: any, i: number) => ({
@@ -100,6 +125,73 @@ export default function DashboardScreen({ navigation }: any) {
     text: '',
   }))
   const chartW = SCREEN_WIDTH - 80
+  const chartWidth = chartW - 60
+  const initialSpacing = 20
+  const endSpacing = 20
+  const chartSpacing = chartData.length > 1 ? (chartWidth - initialSpacing - endSpacing) / (chartData.length - 1) : 40
+
+  const memoizedChart = useMemo(() => (
+    <LineChart
+      data={chartData}
+      width={chartW - 60}
+      height={160}
+      curved
+      areaChart
+      color={RED}
+      startFillColor={RED}
+      startOpacity={0.22}
+      endOpacity={0.02}
+      thickness={2}
+      rulesColor={colors.border}
+      rulesType="dashed"
+      rulesThickness={1}
+      xAxisThickness={1}
+      xAxisColor={colors.border}
+      yAxisThickness={1}
+      yAxisColor={colors.border}
+      yAxisTextStyle={{ fontSize: 9, color: colors.mutedForeground, fontFamily: fonts.mono }}
+      yAxisLabelWidth={45}
+      formatYLabel={(val) => '₹' + Math.round(Number(val))}
+      noOfSections={3}
+      maxValue={maxChartValue * 1.15}
+      xAxisLabelTextStyle={{ fontSize: 9, color: colors.mutedForeground, fontFamily: fonts.mono }}
+      isAnimated
+      initialSpacing={initialSpacing}
+      endSpacing={endSpacing}
+      spacing={chartSpacing}
+      pointerConfig={{
+        pointerStripUptoDataPoint: true,
+        pointerStripColor: RED + '88',
+        pointerStripWidth: 1,
+        strokeDashArray: [2, 5],
+        pointerColor: RED,
+        radius: 4,
+        activatePointersOnLongPress: false,
+        autoAdjustPointerLabelPosition: false,
+        pointerLabelComponent: () => null,
+        resetPointerIndexOnRelease: true,
+      }}
+      getPointerProps={(pointerProps: any) => {
+        const idx = pointerProps.pointerIndex
+        if (idx !== undefined && idx !== -1) {
+          const pt = chartData[idx]
+          if (pt) {
+            setSelectedPoint(pt)
+          }
+        } else {
+          setSelectedPoint(null)
+        }
+      }}
+    />
+  ), [chartData, chartW, chartSpacing, colors.border, colors.mutedForeground, maxChartValue, initialSpacing, endSpacing])
+
+  if (loading && !summary && recentTransactions.length === 0) {
+    return (
+      <View style={[styles.loadingContainer, { backgroundColor: colors.background }]}>
+        <ActivityIndicator size="large" color={RED} />
+      </View>
+    )
+  }
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
@@ -185,14 +277,14 @@ export default function DashboardScreen({ navigation }: any) {
         <View style={styles.sectionHeaderRow}>
           <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: fonts.bodySemi }]}>Analytics</Text>
           <View style={[styles.segmentBg, { backgroundColor: colors.muted }]}>
-            {(['daily', 'monthly'] as Period[]).map((p) => (
+            {(['daily', 'weekly', 'monthly'] as Period[]).map((p) => (
               <TouchableOpacity
                 key={p}
                 onPress={() => setPeriod(p)}
                 style={[styles.segmentBtn, period === p && { backgroundColor: colors.foreground }]}
               >
                 <Text style={[styles.segmentText, { color: period === p ? colors.card : colors.mutedForeground, fontFamily: fonts.bodyBold }]}>
-                  {p.charAt(0).toUpperCase() + p.slice(1)}
+                  {p === 'daily' ? 'Daily' : p === 'weekly' ? 'Weekly' : 'Monthly'}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -214,71 +306,60 @@ export default function DashboardScreen({ navigation }: any) {
                 </View>
               </View>
 
-              <LineChart
-                data={chartData}
-                width={chartW - 60}
-                height={160}
-                curved
-                areaChart
-                color={RED}
-                startFillColor={RED}
-                startOpacity={0.22}
-                endOpacity={0.02}
-                thickness={2}
-                rulesColor={colors.border}
-                rulesType="dashed"
-                rulesThickness={1}
-                xAxisThickness={1}
-                xAxisColor={colors.border}
-                yAxisThickness={1}
-                yAxisColor={colors.border}
-                yAxisTextStyle={{ fontSize: 9, color: colors.mutedForeground, fontFamily: fonts.mono }}
-                yAxisLabelWidth={45}
-                formatYLabel={(val) => '₹' + Math.round(Number(val))}
-                noOfSections={3}
-                maxValue={maxChartValue * 1.15}
-                xAxisLabelTextStyle={{ fontSize: 9, color: colors.mutedForeground, fontFamily: fonts.mono }}
-                isAnimated
-                pointerConfig={{
-                  pointerStripUptoDataPoint: true,
-                  pointerStripColor: RED + '88',
-                  pointerStripWidth: 2,
-                  strokeDashArray: [2, 5],
-                  pointerColor: RED,
-                  radius: 4,
-                  pointerLabelComponent: (items: any) => {
-                    if (!items || !items[0]) return null
-                    return (
+              {/* Wrapping View for static center scoreboard */}
+              <View style={{ position: 'relative', width: chartW, alignSelf: 'center' }}>
+                {memoizedChart}
+
+                {/* Absolutely Centered Overlay Tooltip */}
+                {(() => {
+                  const activePoint = selectedPoint
+                  if (!activePoint) return null
+                  return (
+                    <View
+                      pointerEvents="none"
+                      style={{
+                        position: 'absolute',
+                        top: 58, // vertical center of 160px canvas minus half of tooltip height (22px)
+                        left: 45, // account for Y-axis labels
+                        right: 0,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        zIndex: 10,
+                      }}
+                    >
                       <View
                         style={{
-                          paddingHorizontal: 8,
-                          paddingVertical: 4,
+                          paddingHorizontal: 12,
+                          paddingVertical: 6,
                           borderRadius: 6,
-                          backgroundColor: '#121212',
+                          backgroundColor: '#1a1a2e',
                           borderWidth: 1,
-                          borderColor: RED + '80',
-                          position: 'absolute',
-                          left: -40,
-                          top: -45,
+                          borderColor: RED + '60',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          alignSelf: 'center', // shrink to fit text precisely
                           shadowColor: '#000',
                           shadowOffset: { width: 0, height: 2 },
-                          shadowOpacity: 0.5,
+                          shadowOpacity: 0.3,
                           shadowRadius: 3,
                           elevation: 5,
                         }}
                       >
-                        <Text style={{ color: '#ffffff', fontSize: 10, fontFamily: fonts.monoSemi }}>
-                          ₹{Number(items[0].value).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                        <Text style={{ color: '#94a3b8', fontSize: 8, fontFamily: fonts.body, marginBottom: 2, textAlign: 'center' }}>
+                          {activePoint.fullLabel}
+                        </Text>
+                        <Text style={{ color: '#fff', fontSize: 10, fontFamily: fonts.monoSemi, textAlign: 'center' }}>
+                          ₹{Number(activePoint.value).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
                         </Text>
                       </View>
-                    )
-                  },
-                }}
-              />
+                    </View>
+                  )
+                })()}
+              </View>
 
               {/* X-Axis Label */}
               <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: fonts.bodyBold, textAlign: 'center', marginTop: 12, letterSpacing: 1.5 }}>
-                {period === 'daily' ? 'DAYS OF THE MONTH' : 'LAST 5 MONTHS'}
+                {period === 'daily' ? 'LAST 7 DAYS' : period === 'weekly' ? 'WEEKS OF THE MONTH' : 'LAST 5 MONTHS'}
               </Text>
             </>
           ) : (

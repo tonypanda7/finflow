@@ -59,7 +59,8 @@ export const smsAPI = {
 
 // ─── Analytics ────────────────────────────────────────────────────────────────
 export const analyticsAPI = {
-  daily:      (year: number, month: number) => api.get(`/api/analytics/daily?year=${year}&month=${month}`),
+  daily:      (year: number, month: number, localDate?: string) => api.get(`/api/analytics/daily?year=${year}&month=${month}${localDate ? `&localDate=${localDate}` : ''}`),
+  weekly:     (year: number, month: number) => api.get(`/api/analytics/weekly?year=${year}&month=${month}`),
   categories: (month?: string) => api.get(`/api/analytics/categories${month ? `?month=${month}` : ''}`),
   monthly:    ()               => api.get('/api/analytics/monthly'),
   summary:    ()               => api.get('/api/analytics/summary'),

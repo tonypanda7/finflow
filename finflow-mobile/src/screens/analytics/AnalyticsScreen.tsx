@@ -1,11 +1,11 @@
-import React, { useState, useCallback } from 'react'
+import React, { useState, useCallback, useEffect, useMemo } from 'react'
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
 import { BarChart, LineChart, PieChart } from 'react-native-gifted-charts'
 import { analyticsAPI } from '../../services/api'
 import AmountText from '../../components/AmountText'
 
-type Period = 'daily' | 'monthly'
+type Period = 'daily' | 'weekly' | 'monthly'
 
 const INCOME_COLOR = '#10b981'
 const EXPENSE_COLOR = '#6366f1'
@@ -37,9 +37,15 @@ export default function AnalyticsScreen() {
   const [loading,    setLoading]    = useState(true)
   const [summary,    setSummary]    = useState<any>(null)
   const [daily,      setDaily]      = useState<any[]>([])
+  const [weekly,     setWeekly]     = useState<any[]>([])
   const [monthly,    setMonthly]    = useState<any[]>([])
   const [categories, setCategories] = useState<any[]>([])
   const [selectedSlice, setSelectedSlice] = useState<{ label: string; value: number } | null>(null)
+  const [selectedPoint, setSelectedPoint] = useState<any>(null)
+
+  useEffect(() => {
+    setSelectedPoint(null)
+  }, [period])
 
   // Which month the daily chart + category breakdown are showing — independent of
   // "today", so the user can page back to any past month (June, etc).
@@ -62,14 +68,18 @@ export default function AnalyticsScreen() {
     try {
       setLoading(true)
       const monthStr = `${year}-${String(month).padStart(2, '0')}`
-      const [sumRes, dayRes, monRes, catRes] = await Promise.all([
+      const now = new Date()
+      const localDateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+      const [sumRes, dayRes, weekRes, monRes, catRes] = await Promise.all([
         analyticsAPI.summary(),
-        analyticsAPI.daily(year, month),
+        analyticsAPI.daily(year, month, localDateStr),
+        analyticsAPI.weekly(year, month),
         analyticsAPI.monthly(),
         analyticsAPI.categories(monthStr)
       ])
       setSummary(sumRes.data.data)
       setDaily(dayRes.data.data || [])
+      setWeekly(weekRes.data.data || [])
       setMonthly(monRes.data.data || [])
       setCategories(catRes.data.data || [])
     } catch (err) {
@@ -84,46 +94,89 @@ export default function AnalyticsScreen() {
 
   const formatDayLabel = (dateStr?: string): string => {
     if (!dateStr) return ''
-    const d = new Date(dateStr)
+    const parts = dateStr.split('-')
+    if (parts.length !== 3) return ''
+    const year = parseInt(parts[0], 10)
+    const month = parseInt(parts[1], 10) - 1
+    const day = parseInt(parts[2], 10)
+    const d = new Date(year, month, day)
     if (isNaN(d.getTime())) return ''
     return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) // "Jun 15"
   }
 
-  // --- Bar chart data: grouped income/expense pairs, FULL selected month ---
-  const barData = daily.flatMap((d, i) => ([
-    {
-      value: (d.income ?? 0) / 100,
-      // ~30 bars is too dense to label every one — show every 5th date.
-      label: i % 5 === 0 ? formatDayLabel(d.date) : '',
-      frontColor: INCOME_COLOR,
-      gradientColor: '#6ee7b7',
-      spacing: 2,             // tight spacing within the income/expense pair
-      labelWidth: 28,
-    },
-    {
-      value: (d.expense ?? 0) / 100,
-      frontColor: EXPENSE_COLOR,
-      gradientColor: '#a5b4fc',
-      spacing: 8,             // narrower gap — more days now share the same width
-    },
-  ]))
+  // --- Bar chart data: grouped income/expense pairs, last 7 days ---
+  const barData = daily.flatMap((d, i) => {
+    let fullDate = '';
+    if (d.date) {
+      const parts = d.date.split('-');
+      if (parts.length === 3) {
+        const year = parseInt(parts[0], 10);
+        const month = parseInt(parts[1], 10) - 1;
+        const day = parseInt(parts[2], 10);
+        const dObj = new Date(year, month, day);
+        fullDate = isNaN(dObj.getTime()) ? '' : dObj.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+      }
+    }
+    return [
+      {
+        value: (d.income ?? 0) / 100,
+        label: formatDayLabel(d.date),
+        frontColor: INCOME_COLOR,
+        gradientColor: '#6ee7b7',
+        spacing: 2,             // tight spacing within the income/expense pair
+        labelWidth: 32,
+        fullDate,
+      },
+      {
+        value: (d.expense ?? 0) / 100,
+        frontColor: EXPENSE_COLOR,
+        gradientColor: '#a5b4fc',
+        spacing: 8,             // narrower gap
+        fullDate,
+      },
+    ];
+  })
   const maxBarValue = Math.max(...barData.map(b => b.value), 100)
 
+  // --- Bar chart data for weekly: grouped income/expense pairs ---
+  const weeklyBarData = weekly.flatMap((w, i) => ([
+    {
+      value: (w.income ?? 0) / 100,
+      label: w.label ? w.label.split(' ')[0] + ' ' + w.label.split(' ')[1] : '', // E.g., "Wk 1"
+      frontColor: INCOME_COLOR,
+      gradientColor: '#6ee7b7',
+      spacing: 2,
+      labelWidth: 35,
+      fullLabel: w.label,
+    },
+    {
+      value: (w.expense ?? 0) / 100,
+      frontColor: EXPENSE_COLOR,
+      gradientColor: '#a5b4fc',
+      spacing: 12,
+      fullLabel: w.label,
+    },
+  ]))
+  const maxWeeklyBarValue = Math.max(...weeklyBarData.map(b => b.value), 100)
+
   // --- Line chart data: dual series (income + expense), monthly ---
-  const incomeLineData = monthly.map(m => ({
+  const incomeLineData = monthly.map((m, i) => ({
     value: (m.income ?? 0) / 100,
     label: m.label || (m.month ? m.month.slice(5) : ''),
     dataPointText: formatAmount((m.income ?? 0) / 100),
+    index: i,
   }))
-  const expenseLineData = monthly.map(m => ({
+  const expenseLineData = monthly.map((m, i) => ({
     value: (m.expense ?? 0) / 100,
     dataPointText: formatAmount((m.expense ?? 0) / 100),
+    index: i,
   }))
   const maxLineValue = Math.max(
     ...incomeLineData.map(d => d.value),
     ...expenseLineData.map(d => d.value),
     100
   )
+  const monthlySpacing = incomeLineData.length > 1 ? (250 - 40) / (incomeLineData.length - 1) : 40
 
   // --- Pie chart data ---
   const PIE_COLORS = ['#6366f1', '#f59e0b', '#10b981', '#ef4444', '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316']
@@ -133,6 +186,62 @@ export default function AnalyticsScreen() {
     text: `${c.percentage}%`,
     label: c.category,
   }))
+
+  const memoizedChart = useMemo(() => (
+    <LineChart
+      data={incomeLineData}
+      data2={expenseLineData}
+      width={250}
+      height={180}
+      curved
+      areaChart
+      color1={INCOME_COLOR}
+      color2={EXPENSE_COLOR}
+      startFillColor1={INCOME_COLOR}
+      startFillColor2={EXPENSE_COLOR}
+      startOpacity={0.25}
+      endOpacity={0.02}
+      thickness={2.5}
+      dataPointsRadius={4}
+      dataPointsColor1={INCOME_COLOR}
+      dataPointsColor2={EXPENSE_COLOR}
+      hideRules
+      xAxisThickness={1}
+      xAxisColor="#e2e8f0"
+      yAxisThickness={0}
+      hideYAxisText
+      noOfSections={4}
+      maxValue={maxLineValue * 1.1}
+      xAxisLabelTextStyle={{ fontSize: 9, color: '#94a3b8' }}
+      isAnimated
+      initialSpacing={20}
+      endSpacing={20}
+      spacing={monthlySpacing}
+      pointerConfig={{
+        pointerStripHeight: 160,
+        pointerStripColor: '#cbd5e1',
+        pointerStripWidth: 1,
+        pointerColor: '#0f172a',
+        radius: 5,
+        showPointerStrip: true,
+        activatePointersOnLongPress: false,
+        autoAdjustPointerLabelPosition: false,
+        pointerLabelComponent: () => null,
+        resetPointerIndexOnRelease: true,
+      }}
+      getPointerProps={(pointerProps: any) => {
+        const idx = pointerProps.pointerIndex
+        if (idx !== undefined && idx !== -1) {
+          const pt = monthly[idx]
+          if (pt) {
+            setSelectedPoint(pt)
+          }
+        } else {
+          setSelectedPoint(null)
+        }
+      }}
+    />
+  ), [incomeLineData, expenseLineData, monthlySpacing, maxLineValue, monthly])
 
   if (loading) {
     return (
@@ -173,21 +282,21 @@ export default function AnalyticsScreen() {
 
       {/* Period toggle */}
       <View style={styles.toggle}>
-        {(['daily', 'monthly'] as Period[]).map(p => (
+        {(['daily', 'weekly', 'monthly'] as Period[]).map(p => (
           <TouchableOpacity
             key={p}
             style={[styles.toggleBtn, period === p && styles.toggleBtnActive]}
             onPress={() => setPeriod(p)}
           >
             <Text style={[styles.toggleText, period === p && styles.toggleTextActive]}>
-              {p === 'daily' ? 'Daily' : 'Monthly (12m)'}
+              {p === 'daily' ? 'Daily' : p === 'weekly' ? 'Weekly' : 'Monthly (6m)'}
             </Text>
           </TouchableOpacity>
         ))}
       </View>
 
-      {/* Month navigation — only relevant to the daily view */}
-      {period === 'daily' && (
+      {/* Month navigation — relevant to daily (for categories) and weekly */}
+      {(period === 'daily' || period === 'weekly') && (
         <View style={styles.monthNav}>
           <TouchableOpacity onPress={goPrevMonth} style={styles.monthNavBtn}>
             <Text style={styles.monthNavArrow}>‹</Text>
@@ -203,7 +312,7 @@ export default function AnalyticsScreen() {
       <View style={styles.card}>
         <View style={styles.cardHeaderRow}>
           <Text style={styles.cardTitle}>
-            {period === 'daily' ? 'Daily Income vs Expense' : 'Monthly Income vs Expense'}
+            {period === 'daily' ? 'Daily Income vs Expense' : period === 'weekly' ? 'Weekly Income vs Expense' : 'Monthly Income vs Expense'}
           </Text>
           <View style={styles.legendRowInline}>
             <View style={styles.legendItem}>
@@ -229,7 +338,7 @@ export default function AnalyticsScreen() {
                 data={barData}
                 width={250}
                 height={180}
-                barWidth={8}
+                barWidth={10}
                 roundedTop
                 hideRules
                 showGradient
@@ -241,8 +350,11 @@ export default function AnalyticsScreen() {
                 maxValue={maxBarValue * 1.1}
                 xAxisLabelTextStyle={{ fontSize: 8, color: '#94a3b8' }}
                 isAnimated
+                focusBarOnPress
+                activeOpacity={0.7}
                 renderTooltip={(item: any) => (
                   <View style={styles.tooltip}>
+                    {item.fullDate ? <Text style={styles.tooltipDateText}>{item.fullDate}</Text> : null}
                     <Text style={styles.tooltipText}>{formatAmount(item.value)}</Text>
                   </View>
                 )}
@@ -250,6 +362,43 @@ export default function AnalyticsScreen() {
             </View>
           ) : (
             <Text style={styles.emptyText}>No daily data available</Text>
+          )
+        ) : period === 'weekly' ? (
+          weeklyBarData.length > 0 ? (
+            <View style={styles.chartRow}>
+              <View style={styles.yAxisLabels}>
+                {buildYAxisLabels(maxWeeklyBarValue, 4).map((label, i) => (
+                  <Text key={i} style={styles.axisTickText}>{label}</Text>
+                ))}
+              </View>
+              <BarChart
+                data={weeklyBarData}
+                width={250}
+                height={180}
+                barWidth={12}
+                roundedTop
+                hideRules
+                showGradient
+                xAxisThickness={1}
+                xAxisColor="#e2e8f0"
+                yAxisThickness={0}
+                hideYAxisText
+                noOfSections={4}
+                maxValue={maxWeeklyBarValue * 1.1}
+                xAxisLabelTextStyle={{ fontSize: 9, color: '#94a3b8' }}
+                isAnimated
+                focusBarOnPress
+                activeOpacity={0.7}
+                renderTooltip={(item: any) => (
+                  <View style={styles.tooltip}>
+                    <Text style={styles.tooltipText}>{item.fullLabel}</Text>
+                    <Text style={styles.tooltipText}>{formatAmount(item.value)}</Text>
+                  </View>
+                )}
+              />
+            </View>
+          ) : (
+            <Text style={styles.emptyText}>No weekly data available</Text>
           )
         ) : (
           incomeLineData.length > 0 ? (
@@ -259,66 +408,66 @@ export default function AnalyticsScreen() {
                   <Text key={i} style={styles.axisTickText}>{label}</Text>
                 ))}
               </View>
-              <LineChart
-                data={incomeLineData}
-                data2={expenseLineData}
-                width={250}
-                height={180}
-                curved
-                areaChart
-                color1={INCOME_COLOR}
-                color2={EXPENSE_COLOR}
-                startFillColor1={INCOME_COLOR}
-                startFillColor2={EXPENSE_COLOR}
-                startOpacity={0.25}
-                endOpacity={0.02}
-                thickness={2.5}
-                dataPointsRadius={4}
-                dataPointsColor1={INCOME_COLOR}
-                dataPointsColor2={EXPENSE_COLOR}
-                hideRules
-                xAxisThickness={1}
-                xAxisColor="#e2e8f0"
-                yAxisThickness={0}
-                hideYAxisText
-                noOfSections={4}
-                maxValue={maxLineValue * 1.1}
-                xAxisLabelTextStyle={{ fontSize: 9, color: '#94a3b8' }}
-                isAnimated
-                pointerConfig={{
-                  pointerStripHeight: 160,
-                  pointerStripColor: '#cbd5e1',
-                  pointerStripWidth: 1,
-                  pointerColor: '#0f172a',
-                  radius: 5,
-                  showPointerStrip: true,
-                  pointerLabelWidth: 120,
-                  pointerLabelHeight: 60,
-                  activatePointersOnLongPress: false,
-                  autoAdjustPointerLabelPosition: true,
-                  pointerLabelComponent: (items: any[]) => {
-                    const month = monthly[items[0]?.index ?? 0]?.label ?? ''
-                    return (
-                      <View style={styles.pointerLabel}>
-                        <Text style={styles.pointerLabelTitle}>{month}</Text>
-                        <Text style={[styles.pointerLabelLine, { color: INCOME_COLOR }]}>
-                          Income {formatAmount(items[0]?.value ?? 0)}
-                        </Text>
-                        <Text style={[styles.pointerLabelLine, { color: EXPENSE_COLOR }]}>
-                          Expense {formatAmount(items[1]?.value ?? 0)}
-                        </Text>
+              <View style={{ position: 'relative', width: 250 }}>
+                {memoizedChart}
+
+                {/* Absolutely Centered Overlay Tooltip */}
+                {(() => {
+                  const activePoint = selectedPoint
+                  if (!activePoint) return null
+                  const month = activePoint.label || (activePoint.month ? activePoint.month.slice(5) : '')
+                  return (
+                    <View
+                      pointerEvents="none"
+                      style={{
+                        position: 'absolute',
+                        top: 65, // vertical center of 180px canvas minus half of tooltip height (25px)
+                        left: 0,
+                        right: 0,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        zIndex: 10,
+                      }}
+                    >
+                      <View
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 6,
+                          borderRadius: 6,
+                          backgroundColor: '#1a1a2e',
+                          borderWidth: 1,
+                          borderColor: '#cbd5e160',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          alignSelf: 'center', // shrink to fit text precisely
+                          shadowColor: '#000',
+                          shadowOffset: { width: 0, height: 2 },
+                          shadowOpacity: 0.3,
+                          shadowRadius: 3,
+                          elevation: 5,
+                        }}
+                      >
+                        <Text style={[styles.pointerLabelTitle, { marginBottom: 2, textAlign: 'center' }]}>{month}</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                          <Text style={[styles.pointerLabelLine, { color: INCOME_COLOR }]}>
+                            ↑{formatAmount((activePoint.income ?? 0) / 100)}
+                          </Text>
+                          <Text style={[styles.pointerLabelLine, { color: EXPENSE_COLOR }]}>
+                            ↓{formatAmount((activePoint.expense ?? 0) / 100)}
+                          </Text>
+                        </View>
                       </View>
-                    )
-                  },
-                }}
-              />
+                    </View>
+                  )
+                })()}
+              </View>
             </View>
           ) : (
             <Text style={styles.emptyText}>No monthly data available</Text>
           )
         )}
         <Text style={styles.axisCaption}>
-          {period === 'daily' ? 'Date' : 'Month'} · Amount (₹)
+          {period === 'daily' ? 'Date' : period === 'weekly' ? 'Week' : 'Month'} · Amount (₹)
         </Text>
       </View>
 
@@ -411,8 +560,9 @@ const styles = StyleSheet.create({
   sliceDetail: { marginTop: 14, padding: 10, borderRadius: 10, backgroundColor: '#f1f5f9', alignItems: 'center' },
   sliceDetailText: { fontSize: 13, fontWeight: '600', color: '#0f172a' },
   tooltip: { backgroundColor: '#0f172a', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-  tooltipText: { color: '#ffffff', fontSize: 11, fontWeight: '600' },
-  pointerLabel: { backgroundColor: '#0f172a', borderRadius: 8, padding: 8, width: 120 },
-  pointerLabelTitle: { color: '#ffffff', fontSize: 11, fontWeight: '700', marginBottom: 4 },
+  tooltipText: { color: '#ffffff', fontSize: 11, fontWeight: '600', textAlign: 'center' },
+  tooltipDateText: { color: '#94a3b8', fontSize: 9, fontWeight: '500', marginBottom: 2, textAlign: 'center' },
+  pointerLabel: { backgroundColor: '#0f172a', borderRadius: 8, padding: 8 },
+  pointerLabelTitle: { color: '#ffffff', fontSize: 11, fontWeight: '700' },
   pointerLabelLine: { fontSize: 10, fontWeight: '600' },
 })

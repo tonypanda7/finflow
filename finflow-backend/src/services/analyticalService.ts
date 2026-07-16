@@ -5,7 +5,7 @@ const toIST = (date: Date): Date =>
   new Date(date.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }))
 
 // Main functions
-
+/*
 export const getMonthlyDailyAnalytics = async(userId : string , year :number, month :number)=>{
     const startMonth = new Date(year,month-1,1)
     const endMonth = new Date(year,month,0,23,59,59)
@@ -31,6 +31,55 @@ export const getMonthlyDailyAnalytics = async(userId : string , year :number, mo
     })
 
     return Object.values(days)
+}
+*/
+
+export const getWeeklyDailyAnalytics = async(userId : string, localDateStr?: string )=>{
+    let today;
+    if (localDateStr) {
+        const parts = localDateStr.split('-');
+        if (parts.length === 3) {
+            today = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+        } else {
+            today = new Date();
+        }
+    } else {
+        today = new Date();
+    }
+    today.setHours(0,0,0,0)
+
+    const sevenDaysAgo = new Date(today)
+    sevenDaysAgo.setDate(today.getDate()-6)
+
+    const transactions = await prisma.transaction.findMany({
+        where:{userId,dateTime:{gte:sevenDaysAgo},type:{ in: ['INCOME', 'EXPENSE'] }},
+        select:{dateTime:true,type:true,amount:true}})
+        
+    const daysList = []
+    const daysMap: Record<string, {day:number,label:string,income:number,expense:number,date:string}> = {}
+    for (let i=0;i<7;i++){
+        const newDate = new Date(sevenDaysAgo)
+        newDate.setDate(sevenDaysAgo.getDate()+i)
+        const dateStr = `${newDate.getFullYear()}-${String(newDate.getMonth()+1).padStart(2,'0')}-${String(newDate.getDate()).padStart(2,'0')}`
+        const dayObj = {day:newDate.getDate(),label:`${newDate.getDate()}`,expense:0,income:0,date:dateStr}
+        daysList.push(dayObj)
+        daysMap[dateStr] = dayObj
+    }
+
+    transactions.forEach(tx =>{
+        const txDate = new Date(tx.dateTime)
+        const dateStr = `${txDate.getFullYear()}-${String(txDate.getMonth()+1).padStart(2,'0')}-${String(txDate.getDate()).padStart(2,'0')}`
+        if(daysMap[dateStr]) {
+            if (tx.type==='EXPENSE'){
+                daysMap[dateStr].expense+=tx.amount
+            }
+            if(tx.type==='INCOME') {
+                daysMap[dateStr].income+=tx.amount
+            }
+        }
+    })
+
+    return daysList
 }
 
 export const getMonthlyWeeklyAnalytics= async(userId : string , year :number, month :number)=>{

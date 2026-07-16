@@ -60,6 +60,7 @@ Only extract a transaction when money has ACTUALLY moved. Return {"isTransaction
   "payment declined") — a failed attempt is not a real transaction, don't record it
 - A reversal/refund CREDIT that lands back in the account is real money movement — that one IS a
   transaction (type "INCOME"), it's only the original failed attempt you skip
+- Real transaction messages often contain fraud warnings at the end (e.g. "Not you? SMS BLOCK...", "If not done by you report to..."). These are still valid transactions; do NOT return {"isTransaction": false} just because they contain a fraud reporting/card blocking notice.
 
 Examples:
 SMS (sender: AD-HDFCBK): "Rs.500.00 debited from a/c XX4521 on 15-06-25. Info: UPI-SWIGGY. Avl Bal Rs.12,340.50"
