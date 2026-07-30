@@ -4,8 +4,12 @@ import { useFocusEffect } from '@react-navigation/native'
 import { goalAPI } from '../../services/api'
 import AmountText from '../../components/AmountText'
 import EmptyState from '../../components/EmptyState'
+import { useTheme } from '../../theme/ThemeContext'
+import { fonts } from '../../theme/color'
 
 export default function GoalsScreen({ navigation }: any) {
+  const { colors } = useTheme()
+  const styles = createStyles(colors)
   const [goals, setGoals] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -132,16 +136,16 @@ export default function GoalsScreen({ navigation }: any) {
   )
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: any) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.background,
   },
   loader: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.background,
   },
   list: {
     padding: 16,
@@ -149,11 +153,11 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   card: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.card,
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: colors.border,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -174,8 +178,9 @@ const styles = StyleSheet.create({
   goalName: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0f172a',
+    color: colors.foreground,
     flex: 1,
+    fontFamily: fonts.bodyBold,
   },
   badge: {
     paddingHorizontal: 8,
@@ -192,7 +197,7 @@ const styles = StyleSheet.create({
   progressBarBg: {
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#e2e8f0',
+    backgroundColor: colors.border,
     overflow: 'hidden',
     marginBottom: 8,
   },
@@ -207,8 +212,9 @@ const styles = StyleSheet.create({
   },
   percentageText: {
     fontSize: 12,
-    color: '#64748b',
+    color: colors.mutedForeground,
     fontWeight: '600',
+    fontFamily: fonts.bodySemi,
   },
   amounts: {
     flexDirection: 'row',
@@ -217,38 +223,45 @@ const styles = StyleSheet.create({
   savedAmount: {
     fontSize: 13,
     fontWeight: '600',
+    color: colors.foreground,
+    fontFamily: fonts.mono,
   },
   divider: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: colors.mutedForeground,
   },
   targetAmount: {
     fontSize: 13,
-    color: '#64748b',
+    color: colors.mutedForeground,
     fontWeight: '500',
+    fontFamily: fonts.mono,
   },
   insightsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f1f5f9',
+    backgroundColor: colors.muted,
     borderRadius: 8,
     padding: 10,
     marginTop: 4,
   },
   insightLabel: {
     fontSize: 12,
-    color: '#475569',
+    color: colors.mutedForeground,
     fontWeight: '500',
     marginRight: 6,
+    fontFamily: fonts.body,
   },
   insightValue: {
     fontSize: 12,
     fontWeight: '700',
+    color: colors.foreground,
+    fontFamily: fonts.monoSemi,
   },
   insightSuffix: {
     fontSize: 11,
-    color: '#64748b',
+    color: colors.mutedForeground,
     marginLeft: 2,
+    fontFamily: fonts.body,
   },
   fab: {
     position: 'absolute',
@@ -257,10 +270,10 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: '#0f172a',
+    backgroundColor: colors.foreground,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#0f172a',
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.2,
     shadowRadius: 6,
@@ -268,7 +281,7 @@ const styles = StyleSheet.create({
   },
   fabIcon: {
     fontSize: 28,
-    color: '#ffffff',
+    color: colors.card,
     fontWeight: '300',
     lineHeight: 32,
   },

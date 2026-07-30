@@ -21,15 +21,20 @@ export interface SmsSyncResult {
 // a 2-letter carrier prefix, a dash, then a bank code (sometimes with a trailing "-S"/"-T").
 const SENDER_BANK_MAP: Record<string, string> = {
   AXISBK: 'Axis Bank', AXIS: 'Axis Bank',
-  CANBNK: 'Canara Bank', CANARA: 'Canara Bank',Canara:'Canara Bank','CANARA BANK': 'Canara Bank',
-  INDBNK:'Indian Bank'
+  CANBNK: 'Canara Bank', CANARA: 'Canara Bank', Canara: 'Canara Bank', 'CANARA BANK': 'Canara Bank',
+  INDBNK: 'Indian Bank',
+  HDFCBK: 'HDFC Bank', HDFC: 'HDFC Bank',
+  ICICIB: 'ICICI Bank', ICICI: 'ICICI Bank',
+  SBIN: 'State Bank of India', SBI: 'State Bank of India', SBIBNK: 'State Bank of India', SBIINB: 'State Bank of India',
+  KOTAK: 'Kotak Mahindra Bank', KOTAKB: 'Kotak Mahindra Bank',
+  PAYTM: 'Paytm Payments Bank'
 }
 
 const TELECOM_PROMO_REGEX =
   /^(AIRTEL|AIRINF|AIRPRM|AIRTL|VODAFO|VODAF|VDFN|VIINDI|IDEA|BSNL|MTNL|RJIO|JIOSMS|JIOPRO|JIOOFR|JIOCARE|JIOINF|TATAPL|TATASK|TATADO|DISHTV|ACTFIB|HATHWY)/i
 
 const activeBanks = new Set<string>([
-    'Canara Bank','Axis Bank','Indian Bank'
+  'Canara Bank', 'Axis Bank', 'Indian Bank', 'HDFC Bank', 'ICICI Bank', 'State Bank of India', 'Kotak Mahindra Bank', 'Paytm Payments Bank'
 ])
 
 // ── Normalization helpers ──────────────────────────────────────────────────

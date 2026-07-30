@@ -7,20 +7,9 @@ exports.getGoalImpactWarning = exports.contributeToGoal = exports.getUserGoals =
 const prisma_1 = __importDefault(require("./prisma"));
 const getGoalAnalytics = (goal) => {
     const remaining = goal.targetAmount - goal.savedAmount;
-    const progress = goal.targetAmount > 0
-        ? Math.min(100, Math.round((goal.savedAmount / goal.targetAmount) * 100))
-        : 0;
+    const progress = Math.min(Math.round((goal.savedAmount / goal.targetAmount) * 100), 100);
     if (!goal.deadline || remaining <= 0) {
-        return {
-            progressPct: progress,
-            remaining,
-            daysLeft: null,
-            weeklyRequired: null,
-            monthlyRequired: null,
-            isOnTrack: remaining <= 0,
-            isOverdue: false,
-            status: remaining <= 0 ? 'COMPLETED' : 'NO_DEADLINE'
-        };
+        return { progress, remaining, daysLeft: null, weeksRequirement: null, monthsRequirement: null, isOnTrack: remaining <= 0, isOverdue: false, status: remaining <= 0 ? 'COMPLETED' : "NO_DEADLINE" };
     }
     const now = new Date();
     const msLeft = goal.deadline.getTime() - now.getTime();
@@ -36,7 +25,7 @@ const getGoalAnalytics = (goal) => {
     const isOnTrack = goal.savedAmount >= expectedSaved;
     const isOverdue = daysLeft === 0 && remaining > 0;
     return {
-        progressPct: progress,
+        progress,
         remaining,
         daysLeft,
         weeklyRequired,
@@ -48,7 +37,7 @@ const getGoalAnalytics = (goal) => {
     };
 };
 exports.getGoalAnalytics = getGoalAnalytics;
-// CRUD operations
+//crud operations
 const createGoal = async (userId, name, targetAmount, emoji, description, deadline) => {
     return prisma_1.default.goal.create({
         data: { userId, name, targetAmount, savedAmount: 0, emoji, description, deadline }
@@ -78,36 +67,38 @@ const contributeToGoal = async (userId, goalId, amount, note) => {
     await prisma_1.default.$transaction([
         prisma_1.default.goal.update({
             where: { id: goalId },
-            data: {
-                savedAmount: newSaved,
-                isCompleted: isComplete,
-                completedAt: isComplete ? new Date() : null
-            }
+            data: { savedAmount: newSaved, isCompleted: isComplete, completedAt: isComplete ? new Date() : null }
         }),
-        prisma_1.default.goalContribution.create({
-            data: { userId, goalId, amount, note }
-        })
+        prisma_1.default.goalContribution.create({ data: { userId, goalId, amount, note } })
     ]);
     return { newSaved, isComplete };
 };
 exports.contributeToGoal = contributeToGoal;
 const getGoalImpactWarning = async (userId, expenseAmount) => {
-    const warnings = [];
     const goals = await prisma_1.default.goal.findMany({
-        where: { userId, isCompleted: false, deadline: { not: null } }
+        where: { userId, isCompleted: false }
     });
+    const warnings = [];
     for (const goal of goals) {
-        const insights = (0, exports.getGoalAnalytics)(goal);
-        if (!insights.monthlyRequired)
+        const remaining = goal.targetAmount - goal.savedAmount;
+        if (remaining <= 0)
             continue;
-        // Only warn if user is BEHIND and the expense is significant
-        // "Significant" = more than 20% of their monthly required savings
-        const significantThreshold = insights.monthlyRequired * 0.2;
-        if (!insights.isOnTrack && expenseAmount > significantThreshold) {
+        if (!goal.deadline)
+            continue;
+        const now = new Date();
+        const msLeft = goal.deadline.getTime() - now.getTime();
+        const daysLeft = Math.max(0, Math.ceil(msLeft / (1000 * 60 * 60 * 24)));
+        if (daysLeft === 0)
+            continue;
+        const dailyRequired = remaining / daysLeft;
+        const weeklyRequired = dailyRequired * 7;
+        // Warn if this single expense exceeds a week's worth of required savings
+        if (expenseAmount >= weeklyRequired) {
             warnings.push({
-                goalName: goal.name,
-                monthlyRequired: insights.monthlyRequired,
-                message: `You're behind on your "${goal.name}" ${goal.emoji} goal. You need to save ₹${(insights.monthlyRequired / 100).toLocaleString('en-IN')}/month to reach it by the deadline.`
+                goalId: goal.id,
+                name: goal.name,
+                emoji: goal.emoji,
+                message: `This expense (₹${(expenseAmount / 100).toFixed(0)}) exceeds your weekly savings target of ₹${(weeklyRequired / 100).toFixed(0)} for "${goal.name}"`
             });
         }
     }

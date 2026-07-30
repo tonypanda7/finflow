@@ -24,6 +24,10 @@ export const authAPI = {
     api.post('/api/auth/register', { name, email, password }),
   signIn: (email: string, password: string) =>
     api.post('/api/auth/signin', { email, password }),
+  forgotPassword: (email: string) =>
+    api.post('/api/auth/forgot-password', { email }),
+  googleLogin: (token: string) =>
+    api.post('/api/auth/google', { token }),
 }
 
 // ─── Bank accounts ────────────────────────────────────────────
@@ -36,7 +40,7 @@ export const bankAPI = {
 
 // ─── Transactions ─────────────────────────────────────────────
 export const transactionAPI = {
-  getAll:  (page = 1)                  => api.get(`/api/transaction?page=${page}`),
+  getAll:  (page = 1, days?: number)   => api.get(`/api/transaction?page=${page}${days ? `&days=${days}` : ''}`),
   getOne:  (id: string)                => api.get(`/api/transaction/${id}`),
   add:     (data: object)              => api.post('/api/transaction', data),
   edit:    (id: string, data: object)  => api.put(`/api/transaction/${id}`, data),
@@ -61,7 +65,10 @@ export const smsAPI = {
 export const analyticsAPI = {
   daily:      (year: number, month: number, localDate?: string) => api.get(`/api/analytics/daily?year=${year}&month=${month}${localDate ? `&localDate=${localDate}` : ''}`),
   weekly:     (year: number, month: number) => api.get(`/api/analytics/weekly?year=${year}&month=${month}`),
-  categories: (month?: string) => api.get(`/api/analytics/categories${month ? `?month=${month}` : ''}`),
+  categories: (month?: string, period?: string, date?: string) => {
+    if (month) return api.get(`/api/analytics/categories?month=${month}`)
+    return api.get(`/api/analytics/categories?period=${period || 'monthly'}&date=${date || ''}`)
+  },
   monthly:    ()               => api.get('/api/analytics/monthly'),
   summary:    ()               => api.get('/api/analytics/summary'),
 }

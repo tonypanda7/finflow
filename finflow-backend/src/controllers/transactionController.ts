@@ -30,16 +30,18 @@ export const addTransaction = async (req:authReq,res:Response)=>{
           : []
         return res.status(201).json({message:"Transaction added",Transaction,goalWarnings})
     }catch(error){
-        return res.status(500).json({message:"Server Error!!!",error})
+        console.error('[TransactionController] addTransaction error:', error)
+        return res.status(500).json({message:"Server Error!!!"})
     }
 }
 
 export const viewTransactions = async (req:authReq,res:Response)=>{
     try{
         const userId = req.userId!
-        const limit =20
+        const limit = 20
         const page = parseInt(req.query.page as string) || 1
-        const Transaction=await getTransactions(userId,limit,(page-1)*limit)
+        const days = req.query.days ? parseInt(req.query.days as string) : undefined
+        const Transaction = await getTransactions(userId, limit, (page-1)*limit, days)
         res.status(200).json({
             Transaction,page,limit
         })
@@ -76,7 +78,7 @@ export const updateTransactions = async (req:authReq,res:Response)=>{
             ...(description && {description}),
             ...(dateTime && { dateTime: new Date(dateTime)}),
             ...(note && {note}),
-            ...(category && {category,CategorySource:'MANUAL'as const})
+            ...(category && {category,categorySource:'MANUAL'as const})
         }
         await editTransaction(id,userId,updateData)
         

@@ -13,6 +13,8 @@ import {
   Platform,
 } from 'react-native'
 import { billAPI } from '../../services/api'
+import { useTheme } from '../../theme/ThemeContext'
+import { fonts } from '../../theme/color'
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -35,6 +37,8 @@ const formatDisplayDate = (dateKey: string) => {
 }
 
 export default function AddBillScreen({ navigation }: any) {
+  const { colors } = useTheme()
+  const styles = createStyles(colors)
   const [name, setName] = useState('')
   const [amount, setAmount] = useState('')
   const [dueDate, setDueDate] = useState('')
@@ -102,7 +106,7 @@ export default function AddBillScreen({ navigation }: any) {
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: '#ffffff' }}
+      style={{ flex: 1, backgroundColor: colors.background }}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <ScrollView 
@@ -243,35 +247,35 @@ export default function AddBillScreen({ navigation }: any) {
   )
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#ffffff' },
+const createStyles = (colors: any) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background },
   content: { padding: 20, paddingBottom: 40 },
   iconDisplay: { fontSize: 64, textAlign: 'center', marginVertical: 20 },
   formGroup: { marginBottom: 20 },
-  label: { fontSize: 14, fontWeight: '600', color: '#334155', marginBottom: 8 },
-  input: { borderWidth: 1.5, borderColor: '#e2e8f0', borderRadius: 12, padding: 12, fontSize: 15, color: '#0f172a', backgroundColor: '#f8fafc' },
-  datePicker: { minHeight: 50, borderWidth: 1.5, borderColor: '#e2e8f0', borderRadius: 12, paddingHorizontal: 12, backgroundColor: '#f8fafc', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  datePickerText: { fontSize: 15, color: '#0f172a' },
-  datePickerPlaceholder: { color: '#94a3b8' },
-  calendarIcon: { fontSize: 19, color: '#475569' },
+  label: { fontSize: 14, fontWeight: '600', color: colors.foreground, marginBottom: 8, fontFamily: fonts.bodyBold },
+  input: { borderWidth: 1.5, borderColor: colors.border, borderRadius: 12, padding: 12, fontSize: 15, color: colors.foreground, backgroundColor: colors.card },
+  datePicker: { minHeight: 50, borderWidth: 1.5, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 12, backgroundColor: colors.card, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  datePickerText: { fontSize: 15, color: colors.foreground, fontFamily: fonts.body },
+  datePickerPlaceholder: { color: colors.mutedForeground },
+  calendarIcon: { fontSize: 19, color: colors.mutedForeground },
   textArea: { height: 80, textAlignVertical: 'top' },
   frequencyGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  freqBtn: { flex: 1, minWidth: 70, height: 44, borderRadius: 10, borderWidth: 1.5, borderColor: '#e2e8f0', justifyContent: 'center', alignItems: 'center', backgroundColor: '#f8fafc' },
-  freqBtnSelected: { borderColor: '#6366f1', backgroundColor: '#f5f3ff' },
-  freqText: { fontSize: 12, fontWeight: '600', color: '#64748b' },
-  freqTextSelected: { color: '#6366f1' },
-  submitBtn: { backgroundColor: '#0f172a', borderRadius: 12, padding: 16, alignItems: 'center', marginTop: 12 },
-  submitBtnText: { color: '#ffffff', fontSize: 16, fontWeight: '700' },
+  freqBtn: { flex: 1, minWidth: 70, height: 44, borderRadius: 10, borderWidth: 1.5, borderColor: colors.border, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.card },
+  freqBtnSelected: { borderColor: colors.foreground, backgroundColor: colors.muted },
+  freqText: { fontSize: 12, fontWeight: '600', color: colors.mutedForeground, fontFamily: fonts.bodySemi },
+  freqTextSelected: { color: colors.foreground },
+  submitBtn: { backgroundColor: colors.foreground, borderRadius: 12, padding: 16, alignItems: 'center', marginTop: 12 },
+  submitBtnText: { color: colors.card, fontSize: 16, fontWeight: '700', fontFamily: fonts.bodyBold },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.5)', justifyContent: 'center', padding: 20 },
-  calendarModal: { backgroundColor: '#ffffff', borderRadius: 20, padding: 20 },
+  calendarModal: { backgroundColor: colors.card, borderRadius: 20, padding: 20, borderWidth: 1, borderColor: colors.border },
   calendarHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
-  monthButton: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#f1f5f9', alignItems: 'center', justifyContent: 'center' },
-  monthButtonText: { fontSize: 28, lineHeight: 30, color: '#334155' },
-  monthTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
+  monthButton: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.muted, alignItems: 'center', justifyContent: 'center' },
+  monthButtonText: { fontSize: 20, color: colors.foreground },
+  monthTitle: { fontSize: 16, fontWeight: '700', color: colors.foreground, fontFamily: fonts.bodyBold },
   calendarGrid: { flexDirection: 'row', flexWrap: 'wrap' },
-  weekday: { width: '14.285%', textAlign: 'center', fontSize: 12, fontWeight: '700', color: '#64748b', paddingBottom: 8 },
+  weekday: { width: '14.285%', textAlign: 'center', fontSize: 12, fontWeight: '700', color: colors.mutedForeground, paddingBottom: 8, fontFamily: fonts.bodyBold },
   calendarDay: { width: '14.285%', aspectRatio: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 18 },
-  calendarDaySelected: { backgroundColor: '#0f172a' },
-  calendarDayText: { fontSize: 14, color: '#334155' },
-  calendarDayTextSelected: { color: '#ffffff', fontWeight: '700' },
+  calendarDaySelected: { backgroundColor: colors.foreground },
+  calendarDayText: { fontSize: 14, color: colors.foreground, fontFamily: fonts.mono },
+  calendarDayTextSelected: { color: colors.card, fontWeight: '700' },
 })

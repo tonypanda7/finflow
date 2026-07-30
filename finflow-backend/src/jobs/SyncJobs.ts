@@ -14,15 +14,13 @@ export const StartReviewNotification = ()=>{
         for (const {id:userId} of users ){
             const count = await prisma.transaction.count({where:{userId,needsReview:true}})
 
-            if (count === 0) continue
+            // Emit via Socket.io — React Native listens for this event
+            io.to(userId).emit('review_reminder', {
+                count,
+                message: `You have ${count} transaction${count > 1 ? 's' : ''} to review. Don't forget to add cash transactions!`
+            })
 
-        // Emit via Socket.io — React Native listens for this event
-        io.to(userId).emit('review_reminder', {
-            count,
-            message: `You have ${count} transaction${count > 1 ? 's' : ''} to review`
-        })
-
-        console.log(`[Review] Sent review reminder to ${userId} — ${count} pending`)
+            console.log(`[Review] Sent review reminder to ${userId} — ${count} pending`)
         }
     })
 }

@@ -13,7 +13,8 @@ const viewAccount = async (req, res) => {
         return res.status(200).json({ acc });
     }
     catch (error) {
-        return res.status(500).json({ message: "Server Error!", error });
+        console.error('[BankController] viewAccount error:', error);
+        return res.status(500).json({ message: "Server Error!" });
     }
 };
 exports.viewAccount = viewAccount;
@@ -24,7 +25,8 @@ const viewAccounts = async (req, res) => {
         return res.status(200).json({ acc });
     }
     catch (error) {
-        return res.status(500).json({ message: "Server Error!", error });
+        console.error('[BankController] viewAccounts error:', error);
+        return res.status(500).json({ message: "Server Error!" });
     }
 };
 exports.viewAccounts = viewAccounts;
@@ -48,7 +50,8 @@ const editAccount = async (req, res) => {
         return res.status(200).json({ message: 'Account Updated!' });
     }
     catch (error) {
-        return res.status(500).json({ message: "Server Error!", error });
+        console.error('[BankController] editAccount error:', error);
+        return res.status(500).json({ message: "Server Error!" });
     }
 };
 exports.editAccount = editAccount;
@@ -61,14 +64,15 @@ const removeAccount = async (req, res) => {
             return res.status(400).json({ message: "Account does not exist!" });
         }
         const hasTransaction = await (0, bankservice_1.accountHasTransactions)(id);
-        if (!hasTransaction) {
+        if (hasTransaction) {
             return res.status(400).json({ message: "Cannot delete account with existing transactions. Delete all transactions first." });
         }
         await (0, bankservice_1.deleteAcc)(userId, id);
         return res.status(200).json({ message: 'Account deleted!' });
     }
     catch (error) {
-        return res.status(500).json({ message: "Server Error!", error });
+        console.error('[BankController] removeAccount error:', error);
+        return res.status(500).json({ message: "Server Error!" });
     }
 };
 exports.removeAccount = removeAccount;

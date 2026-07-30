@@ -73,6 +73,8 @@ model User {
   isVerified  Boolean   @default(false)
   createdAt   DateTime  @default(now())
   dailyReviewTime String?  // "HH:MM" e.g. "21:00"
+  resetToken         String?   @unique // Hashed password reset token
+  resetTokenExpires  DateTime?         // Password reset token expiry timestamp
   
   // Relations
   transactions  Transaction[]

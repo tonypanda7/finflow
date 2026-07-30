@@ -15,8 +15,12 @@ import {
 import { useFocusEffect } from '@react-navigation/native'
 import { goalAPI } from '../../services/api'
 import AmountText from '../../components/AmountText'
+import { useTheme } from '../../theme/ThemeContext'
+import { fonts } from '../../theme/color'
 
 export default function GoalDetailScreen({ route, navigation }: any) {
+  const { colors } = useTheme()
+  const styles = createStyles(colors)
   const { id } = route.params
   const [goal, setGoal] = useState<any>(null)
   const [loading, setLoading] = useState(true)
@@ -110,7 +114,7 @@ export default function GoalDetailScreen({ route, navigation }: any) {
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: '#f8fafc' }}
+      style={{ flex: 1, backgroundColor: colors.background }}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <ScrollView 
@@ -242,45 +246,45 @@ export default function GoalDetailScreen({ route, navigation }: any) {
   )
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f8fafc' },
+const createStyles = (colors: any) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background },
   content: { padding: 16, paddingBottom: 40, gap: 16 },
-  loader: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f8fafc' },
+  loader: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background },
   headerCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.card,
     borderRadius: 20,
     padding: 24,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: colors.border,
     alignItems: 'center',
   },
   emoji: { fontSize: 64, marginBottom: 12 },
-  name: { fontSize: 22, fontWeight: '700', color: '#0f172a', marginBottom: 6, textAlign: 'center' },
-  description: { fontSize: 14, color: '#64748b', marginBottom: 20, textAlign: 'center', lineHeight: 20 },
+  name: { fontSize: 22, fontWeight: '700', color: colors.foreground, marginBottom: 6, textAlign: 'center', fontFamily: fonts.bodyBold },
+  description: { fontSize: 14, color: colors.mutedForeground, marginBottom: 20, textAlign: 'center', lineHeight: 20, fontFamily: fonts.body },
   progressContainer: { width: '100%', marginTop: 8 },
-  progressBarBg: { height: 8, borderRadius: 4, backgroundColor: '#e2e8f0', overflow: 'hidden', marginBottom: 10 },
+  progressBarBg: { height: 8, borderRadius: 4, backgroundColor: colors.border, overflow: 'hidden', marginBottom: 10 },
   progressBarFill: { height: '100%', borderRadius: 4 },
   progressInfo: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  progressPct: { fontSize: 13, fontWeight: '600', color: '#64748b' },
+  progressPct: { fontSize: 13, fontWeight: '600', color: colors.mutedForeground, fontFamily: fonts.bodySemi },
   amounts: { flexDirection: 'row', alignItems: 'center' },
-  savedAmount: { fontSize: 14, fontWeight: '700' },
-  slash: { fontSize: 12, color: '#94a3b8' },
-  targetAmount: { fontSize: 14, color: '#64748b', fontWeight: '500' },
-  card: { backgroundColor: '#ffffff', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#e2e8f0' },
-  cardTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginBottom: 14 },
+  savedAmount: { fontSize: 14, fontWeight: '700', color: colors.foreground, fontFamily: fonts.mono },
+  slash: { fontSize: 12, color: colors.mutedForeground },
+  targetAmount: { fontSize: 14, color: colors.mutedForeground, fontWeight: '500', fontFamily: fonts.mono },
+  card: { backgroundColor: colors.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.border },
+  cardTitle: { fontSize: 16, fontWeight: '700', color: colors.foreground, marginBottom: 14, fontFamily: fonts.bodyBold },
   insightGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  insightItem: { width: '47%', backgroundColor: '#f8fafc', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#f1f5f9' },
-  insightLabel: { fontSize: 11, color: '#64748b', fontWeight: '600', marginBottom: 4, textTransform: 'uppercase' },
-  insightValue: { fontSize: 15, fontWeight: '700', color: '#334155' },
+  insightItem: { width: '47%', backgroundColor: colors.muted, borderRadius: 12, padding: 12, borderWidth: 1, borderColor: colors.border },
+  insightLabel: { fontSize: 11, color: colors.mutedForeground, fontWeight: '600', marginBottom: 4, textTransform: 'uppercase', fontFamily: fonts.bodyBold },
+  insightValue: { fontSize: 15, fontWeight: '700', color: colors.foreground, fontFamily: fonts.monoSemi },
   insightValueAmount: { fontSize: 15, fontWeight: '700' },
-  input: { borderWidth: 1.5, borderColor: '#e2e8f0', borderRadius: 12, padding: 12, fontSize: 15, marginBottom: 12, backgroundColor: '#f8fafc', color: '#0f172a' },
-  btn: { backgroundColor: '#0f172a', borderRadius: 12, padding: 14, alignItems: 'center' },
-  btnText: { color: '#ffffff', fontSize: 15, fontWeight: '600' },
-  historyRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  historyDate: { fontSize: 13, fontWeight: '600', color: '#334155' },
-  historyNote: { fontSize: 12, color: '#64748b', marginTop: 2 },
-  historyAmount: { fontSize: 14, fontWeight: '700' },
-  emptyText: { color: '#94a3b8', fontSize: 13, textAlign: 'center', paddingVertical: 10 },
-  deleteBtn: { padding: 16, alignItems: 'center', backgroundColor: '#fef2f2', borderRadius: 12, borderWidth: 1, borderColor: '#fee2e2' },
-  deleteBtnText: { color: '#ef4444', fontSize: 15, fontWeight: '700' },
+  input: { borderWidth: 1.5, borderColor: colors.border, borderRadius: 12, padding: 12, fontSize: 15, marginBottom: 12, backgroundColor: colors.card, color: colors.foreground },
+  btn: { backgroundColor: colors.foreground, borderRadius: 12, padding: 14, alignItems: 'center' },
+  btnText: { color: colors.card, fontSize: 15, fontWeight: '600', fontFamily: fonts.bodyBold },
+  historyRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
+  historyDate: { fontSize: 13, fontWeight: '600', color: colors.foreground, fontFamily: fonts.bodySemi },
+  historyNote: { fontSize: 12, color: colors.mutedForeground, marginTop: 2, fontFamily: fonts.body },
+  historyAmount: { fontSize: 14, fontWeight: '700', color: colors.foreground, fontFamily: fonts.mono },
+  emptyText: { color: colors.mutedForeground, fontSize: 13, textAlign: 'center', paddingVertical: 10, fontFamily: fonts.body },
+  deleteBtn: { padding: 16, alignItems: 'center', backgroundColor: colors.muted, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
+  deleteBtnText: { color: '#ef4444', fontSize: 15, fontWeight: '700', fontFamily: fonts.bodyBold },
 })

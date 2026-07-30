@@ -6,14 +6,16 @@ const MonthlyDailyAnalytics = async (req, res) => {
     try {
         const year = parseInt(req.query.year) || new Date().getFullYear();
         const month = parseInt(req.query.month) || new Date().getMonth() + 1;
+        const localDate = req.query.localDate;
         if (month < 1 || month > 12) {
             return res.status(400).json({ message: 'Month must be between 1 and 12' });
         }
-        const data = await (0, analyticalService_1.getMonthlyDailyAnalytics)(req.userId, year, month);
+        const data = await (0, analyticalService_1.getWeeklyDailyAnalytics)(req.userId, localDate);
         return res.status(200).json({ data, year, month });
     }
     catch (error) {
-        return res.status(500).json({ message: `Server error ${error}` });
+        console.error('[AnalyticalController] MonthlyDailyAnalytics error:', error);
+        return res.status(500).json({ message: 'Server error' });
     }
 };
 exports.MonthlyDailyAnalytics = MonthlyDailyAnalytics;
@@ -28,18 +30,26 @@ const MonthlyWeeklyAnalytics = async (req, res) => {
         return res.status(200).json({ data, year, month });
     }
     catch (error) {
-        return res.status(500).json({ message: `Server error ${error}` });
+        console.error('[AnalyticalController] MonthlyWeeklyAnalytics error:', error);
+        return res.status(500).json({ message: 'Server error' });
     }
 };
 exports.MonthlyWeeklyAnalytics = MonthlyWeeklyAnalytics;
 const categoryAnalytics = async (req, res) => {
     try {
-        const month = req.query.month;
-        const data = await (0, analyticalService_1.getCategoryAnalytics)(req.userId, month);
+        let period = req.query.period || 'monthly';
+        let date = req.query.date;
+        // Backwards compatibility for dashboard or legacy calls passing month parameter
+        if (req.query.month) {
+            period = 'monthly';
+            date = req.query.month + '-01';
+        }
+        const data = await (0, analyticalService_1.getCategoryAnalytics)(req.userId, period, date);
         return res.status(200).json({ data });
     }
     catch (error) {
-        return res.status(500).json({ message: `Server error ${error}` });
+        console.error('[AnalyticalController] categoryAnalytics error:', error);
+        return res.status(500).json({ message: 'Server error' });
     }
 };
 exports.categoryAnalytics = categoryAnalytics;
@@ -49,7 +59,8 @@ const MonthlyAnalytics = async (req, res) => {
         return res.status(200).json({ data });
     }
     catch (error) {
-        return res.status(500).json({ message: `Server error ${error}` });
+        console.error('[AnalyticalController] MonthlyAnalytics error:', error);
+        return res.status(500).json({ message: 'Server error' });
     }
 };
 exports.MonthlyAnalytics = MonthlyAnalytics;
@@ -59,7 +70,8 @@ const MonthlySummary = async (req, res) => {
         return res.status(200).json({ data });
     }
     catch (error) {
-        return res.status(500).json({ message: `Server error ${error}` });
+        console.error('[AnalyticalController] MonthlySummary error:', error);
+        return res.status(500).json({ message: 'Server error' });
     }
 };
 exports.MonthlySummary = MonthlySummary;

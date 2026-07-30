@@ -13,6 +13,8 @@ import {
   Platform,
 } from 'react-native'
 import { goalAPI } from '../../services/api'
+import { useTheme } from '../../theme/ThemeContext'
+import { fonts } from '../../theme/color'
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -35,6 +37,8 @@ const formatDisplayDate = (dateKey: string) => {
 }
 
 export default function AddGoalScreen({ navigation }: any) {
+  const { colors } = useTheme()
+  const styles = createStyles(colors)
   const [name, setName] = useState('')
   const [targetAmount, setTargetAmount] = useState('')
   const [emoji, setEmoji] = useState('🎯')
@@ -104,7 +108,7 @@ export default function AddGoalScreen({ navigation }: any) {
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: '#ffffff' }}
+      style={{ flex: 1, backgroundColor: colors.background }}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <ScrollView 
@@ -232,10 +236,10 @@ export default function AddGoalScreen({ navigation }: any) {
   )
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: any) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.background,
   },
   content: {
     padding: 20,
@@ -252,39 +256,41 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#334155',
+    color: colors.foreground,
     marginBottom: 8,
+    fontFamily: fonts.bodyBold,
   },
   input: {
     borderWidth: 1.5,
-    borderColor: '#e2e8f0',
+    borderColor: colors.border,
     borderRadius: 12,
     padding: 12,
     fontSize: 15,
-    color: '#0f172a',
-    backgroundColor: '#f8fafc',
+    color: colors.foreground,
+    backgroundColor: colors.card,
   },
   datePicker: {
     minHeight: 50,
     borderWidth: 1.5,
-    borderColor: '#e2e8f0',
+    borderColor: colors.border,
     borderRadius: 12,
     paddingHorizontal: 12,
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.card,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   datePickerText: {
     fontSize: 15,
-    color: '#0f172a',
+    color: colors.foreground,
+    fontFamily: fonts.body,
   },
   datePickerPlaceholder: {
-    color: '#94a3b8',
+    color: colors.mutedForeground,
   },
   calendarIcon: {
     fontSize: 19,
-    color: '#475569',
+    color: colors.mutedForeground,
   },
   textArea: {
     height: 80,
@@ -301,29 +307,30 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: '#e2e8f0',
+    borderColor: colors.border,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.card,
   },
   emojiBtnSelected: {
-    borderColor: '#6366f1',
-    backgroundColor: '#f5f3ff',
+    borderColor: colors.foreground,
+    backgroundColor: colors.muted,
   },
   emojiText: {
     fontSize: 20,
   },
   submitBtn: {
-    backgroundColor: '#0f172a',
+    backgroundColor: colors.foreground,
     borderRadius: 12,
     padding: 16,
     alignItems: 'center',
     marginTop: 12,
   },
   submitBtnText: {
-    color: '#ffffff',
+    color: colors.card,
     fontSize: 16,
     fontWeight: '700',
+    fontFamily: fonts.bodyBold,
   },
   modalBackdrop: {
     flex: 1,
@@ -332,9 +339,11 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   calendarModal: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.card,
     borderRadius: 20,
     padding: 20,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   calendarHeader: {
     flexDirection: 'row',
@@ -346,19 +355,19 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: colors.muted,
     alignItems: 'center',
     justifyContent: 'center',
   },
   monthButtonText: {
-    fontSize: 28,
-    lineHeight: 30,
-    color: '#334155',
+    fontSize: 20,
+    color: colors.foreground,
   },
   monthTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#0f172a',
+    color: colors.foreground,
+    fontFamily: fonts.bodyBold,
   },
   calendarGrid: {
     flexDirection: 'row',
@@ -369,8 +378,9 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontSize: 12,
     fontWeight: '700',
-    color: '#64748b',
+    color: colors.mutedForeground,
     paddingBottom: 8,
+    fontFamily: fonts.bodyBold,
   },
   calendarDay: {
     width: '14.285%',
@@ -380,14 +390,15 @@ const styles = StyleSheet.create({
     borderRadius: 18,
   },
   calendarDaySelected: {
-    backgroundColor: '#0f172a',
+    backgroundColor: colors.foreground,
   },
   calendarDayText: {
     fontSize: 14,
-    color: '#334155',
+    color: colors.foreground,
+    fontFamily: fonts.mono,
   },
   calendarDayTextSelected: {
-    color: '#ffffff',
+    color: colors.card,
     fontWeight: '700',
   },
 })

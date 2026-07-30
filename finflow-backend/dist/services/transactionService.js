@@ -9,9 +9,17 @@ const createTransaction = async (userId, bankAccountId, type, amount, descriptio
     return await prisma_1.default.transaction.create({ data: { userId, bankAccountId, type, amount, description, dateTime, note } });
 };
 exports.createTransaction = createTransaction;
-const getTransactions = async (userId, limit, offset) => {
+const getTransactions = async (userId, limit, offset, days) => {
+    let whereClause = { userId };
+    if (days) {
+        const cutoffDate = new Date();
+        cutoffDate.setDate(cutoffDate.getDate() - days);
+        whereClause.dateTime = {
+            gte: cutoffDate
+        };
+    }
     return await prisma_1.default.transaction.findMany({
-        where: { userId },
+        where: whereClause,
         orderBy: { dateTime: 'desc' },
         take: limit,
         skip: offset,
@@ -22,9 +30,8 @@ const getTransactions = async (userId, limit, offset) => {
 };
 exports.getTransactions = getTransactions;
 const getOneTransaction = async (userId, id) => {
-    return await prisma_1.default.transaction.findMany({
+    return await prisma_1.default.transaction.findFirst({
         where: { userId, id },
-        orderBy: { dateTime: 'desc' },
         include: {
             bankAccount: { select: { bankName: true, accountType: true } }
         }

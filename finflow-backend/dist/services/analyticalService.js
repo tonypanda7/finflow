@@ -3,35 +3,84 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getMonthlySummary = exports.getCategoryAnalytics = exports.getMonthlyAnalytics = exports.getMonthlyWeeklyAnalytics = exports.getMonthlyDailyAnalytics = void 0;
+exports.getMonthlySummary = exports.getCategoryAnalytics = exports.getMonthlyAnalytics = exports.getMonthlyWeeklyAnalytics = exports.getWeeklyDailyAnalytics = void 0;
 const prisma_1 = __importDefault(require("./prisma"));
 const toIST = (date) => new Date(date.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
 // Main functions
-const getMonthlyDailyAnalytics = async (userId, year, month) => {
-    const startMonth = new Date(year, month - 1, 1);
-    const endMonth = new Date(year, month, 0, 23, 59, 59);
-    const daysInMonth = new Date(year, month, 0).getDate();
+/*
+export const getMonthlyDailyAnalytics = async(userId : string , year :number, month :number)=>{
+    const startMonth = new Date(year,month-1,1)
+    const endMonth = new Date(year,month,0,23,59,59)
+    const daysInMonth = new Date(year,month,0).getDate()
+
+    const transactions = await prisma.transaction.findMany({
+        where:{userId,dateTime:{gte:startMonth,lte:endMonth},type:{in:['EXPENSE','INCOME']}},
+        select:{dateTime:true,type:true,amount:true}})
+        
+    const days : Record<number,{day:number,label:string,income:number,expense:number,date:string}> = {}
+    for (let i=1;i<=daysInMonth;i++){
+        const dateStr = `${year}-${String(month).padStart(2,'0')}-${String(i).padStart(2,'0')}`
+        days[i] = {day:i,label:`${i}`,expense:0,income:0,date:dateStr}
+    }
+
+    transactions.forEach(tx =>{
+        const date = new Date(tx.dateTime).getDate()
+        if(!days[date]) return
+        if (tx.type==='EXPENSE'){
+            days[date].expense+=tx.amount
+        }
+        if(tx.type==='INCOME') days[date].income+=tx.amount
+    })
+
+    return Object.values(days)
+}
+*/
+const getWeeklyDailyAnalytics = async (userId, localDateStr) => {
+    let today;
+    if (localDateStr) {
+        const parts = localDateStr.split('-');
+        if (parts.length === 3) {
+            today = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+        }
+        else {
+            today = new Date();
+        }
+    }
+    else {
+        today = new Date();
+    }
+    today.setHours(0, 0, 0, 0);
+    const sevenDaysAgo = new Date(today);
+    sevenDaysAgo.setDate(today.getDate() - 6);
     const transactions = await prisma_1.default.transaction.findMany({
-        where: { userId, dateTime: { gte: startMonth, lte: endMonth }, type: { in: ['EXPENSE', 'INCOME'] } },
+        where: { userId, dateTime: { gte: sevenDaysAgo }, type: { in: ['INCOME', 'EXPENSE'] } },
         select: { dateTime: true, type: true, amount: true }
     });
-    const days = {};
-    for (let i = 1; i <= daysInMonth; i++) {
-        days[i] = { day: i, label: `${i}`, expense: 0, income: 0 };
+    const daysList = [];
+    const daysMap = {};
+    for (let i = 0; i < 7; i++) {
+        const newDate = new Date(sevenDaysAgo);
+        newDate.setDate(sevenDaysAgo.getDate() + i);
+        const dateStr = `${newDate.getFullYear()}-${String(newDate.getMonth() + 1).padStart(2, '0')}-${String(newDate.getDate()).padStart(2, '0')}`;
+        const dayObj = { day: newDate.getDate(), label: `${newDate.getDate()}`, expense: 0, income: 0, date: dateStr };
+        daysList.push(dayObj);
+        daysMap[dateStr] = dayObj;
     }
     transactions.forEach(tx => {
-        const date = new Date(tx.dateTime).getDate();
-        if (!days[date])
-            return;
-        if (tx.type === 'EXPENSE') {
-            days[date].expense += tx.amount;
+        const txDate = new Date(tx.dateTime);
+        const dateStr = `${txDate.getFullYear()}-${String(txDate.getMonth() + 1).padStart(2, '0')}-${String(txDate.getDate()).padStart(2, '0')}`;
+        if (daysMap[dateStr]) {
+            if (tx.type === 'EXPENSE') {
+                daysMap[dateStr].expense += tx.amount;
+            }
+            if (tx.type === 'INCOME') {
+                daysMap[dateStr].income += tx.amount;
+            }
         }
-        if (tx.type === 'INCOME')
-            days[date].income += tx.amount;
     });
-    return Object.values(days);
+    return daysList;
 };
-exports.getMonthlyDailyAnalytics = getMonthlyDailyAnalytics;
+exports.getWeeklyDailyAnalytics = getWeeklyDailyAnalytics;
 const getMonthlyWeeklyAnalytics = async (userId, year, month) => {
     const startMonth = new Date(year, month - 1, 1);
     const endMonth = new Date(year, month, 0, 23, 59, 59);
@@ -49,7 +98,7 @@ const getMonthlyWeeklyAnalytics = async (userId, year, month) => {
     cursor.setDate(cursor.getDate() - cursor.getDay());
     cursor.setHours(0, 0, 0, 0);
     let weekNum = 1;
-    while (cursor <= startMonth) {
+    while (cursor <= endMonth) {
         const weekStart = new Date(cursor);
         const weekEnd = new Date(cursor);
         weekEnd.setDate(weekEnd.getDate() + 6);
@@ -83,12 +132,12 @@ const getMonthlyWeeklyAnalytics = async (userId, year, month) => {
 };
 exports.getMonthlyWeeklyAnalytics = getMonthlyWeeklyAnalytics;
 const getMonthlyAnalytics = async (userId) => {
-    const twelveMonthsAgo = new Date();
-    twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 11);
-    twelveMonthsAgo.setDate(1);
-    twelveMonthsAgo.setHours(0, 0, 0, 0);
+    const fiveMonthsAgo = new Date();
+    fiveMonthsAgo.setMonth(fiveMonthsAgo.getMonth() - 4);
+    fiveMonthsAgo.setDate(1);
+    fiveMonthsAgo.setHours(0, 0, 0, 0);
     const transactions = await prisma_1.default.transaction.findMany({
-        where: { userId, dateTime: { gte: twelveMonthsAgo } },
+        where: { userId, dateTime: { gte: fiveMonthsAgo } },
         select: { type: true, amount: true, dateTime: true }
     });
     const months = {};
@@ -96,15 +145,16 @@ const getMonthlyAnalytics = async (userId) => {
         'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
         'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
     ];
-    for (let i = 0; i < 11; i++) {
+    for (let i = 0; i < 5; i++) {
         const date = new Date();
+        date.setDate(1);
         date.setMonth(date.getMonth() - i);
-        const key = `${date.getFullYear}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+        const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
         months[key] = { income: 0, expense: 0, net: 0, label: MONTH_SHORT[date.getMonth()], month: key };
     }
     transactions.forEach(tx => {
-        const txTime = toIST(new Date(tx.dateTime));
-        const key = `${txTime.getFullYear}-${String(txTime.getMonth() + 1).padStart(2, '0')}`;
+        const txTime = new Date(tx.dateTime);
+        const key = `${txTime.getFullYear()}-${String(txTime.getMonth() + 1).padStart(2, '0')}`;
         if (!months[key])
             return;
         if (tx.type === 'EXPENSE')
@@ -115,18 +165,37 @@ const getMonthlyAnalytics = async (userId) => {
     Object.values(months).forEach(m => {
         m.net = m.income - m.expense;
     });
-    return Object.values(months);
+    return Object.values(months).sort((a, b) => a.month.localeCompare(b.month));
 };
 exports.getMonthlyAnalytics = getMonthlyAnalytics;
-const getCategoryAnalytics = async (userId, month) => {
-    const date = new Date();
-    const target = month ? new Date(month + '-01') : new Date(date.getFullYear(), date.getMonth(), 1);
-    const monthStart = new Date(target.getFullYear(), target.getMonth(), 1);
-    const monthEnd = new Date(target.getFullYear(), target.getMonth() + 1, 0, 23, 59, 59);
+const getCategoryAnalytics = async (userId, period = 'monthly', dateStr) => {
+    const targetDate = dateStr ? new Date(dateStr) : new Date();
+    let start;
+    let end;
+    if (period === 'daily') {
+        start = new Date(targetDate);
+        start.setHours(0, 0, 0, 0);
+        end = new Date(targetDate);
+        end.setHours(23, 59, 59, 999);
+    }
+    else if (period === 'weekly') {
+        const day = targetDate.getDay();
+        const diff = targetDate.getDate() - day + (day === 0 ? -6 : 1);
+        start = new Date(targetDate);
+        start.setDate(diff);
+        start.setHours(0, 0, 0, 0);
+        end = new Date(start);
+        end.setDate(start.getDate() + 6);
+        end.setHours(23, 59, 59, 999);
+    }
+    else {
+        start = new Date(targetDate.getFullYear(), targetDate.getMonth(), 1);
+        end = new Date(targetDate.getFullYear(), targetDate.getMonth() + 1, 0, 23, 59, 59, 999);
+    }
     const transactions = await prisma_1.default.transaction.findMany({
         where: {
             userId,
-            dateTime: { gte: monthStart, lte: monthEnd },
+            dateTime: { gte: start, lte: end },
             type: 'EXPENSE'
         },
         select: { amount: true, type: true, category: true }
@@ -176,7 +245,7 @@ const getMonthlySummary = async (userId) => {
     const lastMonth = aggreagator(lastMonthTx);
     const expenseChange = lastMonth.expense > 0 ? Math.round((thisMonth.expense - lastMonth.expense) / lastMonth.expense * 100) : 0;
     const daysElapsed = new Date().getDate();
-    const avgDailySpend = daysElapsed > 0 ? Math.round(thisMonth.expense / daysElapsed * 100) : 0;
+    const avgDailySpend = daysElapsed > 0 ? Math.round(thisMonth.expense / daysElapsed) : 0;
     return {
         thisMonth,
         lastMonth,

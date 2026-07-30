@@ -1,6 +1,7 @@
 import React from 'react'
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native'
 import AmountText from './AmountText'
+import { useTheme } from '../theme/ThemeContext'
 
 interface BankAccount {
   id: string
@@ -17,18 +18,19 @@ interface Props {
 }
 
 export default function BankAccountCard({ account, onDelete }: Props) {
+  const { colors } = useTheme()
   // Mask account number to show last 4 digits
   const maskedNumber = account.accountNumber.length > 4 
     ? `•••• •••• •••• ${account.accountNumber.slice(-4)}`
     : `•••• ${account.accountNumber}`
 
   return (
-    <View style={[styles.card, { borderLeftColor: account.color || '#0f172a' }]}>
+    <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, borderLeftColor: account.color || '#0f172a' }]}>
       <View style={styles.cardHeader}>
         <View>
-          <Text style={styles.bankName}>{account.bankName}</Text>
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>{account.accountType}</Text>
+          <Text style={[styles.bankName, { color: colors.foreground }]}>{account.bankName}</Text>
+          <View style={[styles.badge, { backgroundColor: colors.muted }]}>
+            <Text style={[styles.badgeText, { color: colors.mutedForeground }]}>{account.accountType}</Text>
           </View>
         </View>
         {onDelete && (
@@ -43,7 +45,7 @@ export default function BankAccountCard({ account, onDelete }: Props) {
       </View>
       
       <View style={styles.numberContainer}>
-        <Text style={styles.cardNumber}>{maskedNumber}</Text>
+        <Text style={[styles.cardNumber, { color: colors.mutedForeground }]}>{maskedNumber}</Text>
       </View>
       
       <View style={styles.cardFooter}>
@@ -51,7 +53,7 @@ export default function BankAccountCard({ account, onDelete }: Props) {
           <Text style={styles.balanceLabel}>CURRENT BALANCE</Text>
           <AmountText 
             paise={account.balance} 
-            style={styles.balanceAmount}
+            style={[styles.balanceAmount, { color: colors.foreground }]}
           />
         </View>
         <View style={[styles.colorIndicator, { backgroundColor: account.color || '#0f172a' }]} />

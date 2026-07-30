@@ -15,60 +15,103 @@ const sanitizeEmailBody = (raw) => {
         .slice(0, MAX_EMAIL_CHARS);
 };
 const OLLAMA_TIMEOUT_MS = 360000; // 2 minutes per request
-const SinglePrompt = (emailText) => `
-You are a financial data extractor for Indian bank emails.
-Extract transaction details and return ONLY valid JSON, nothing else.
+const SMS_INSTRUCTIONS = `
+Field rules:
+- amount: positive integer in paise (Rs.350.50 = 35050)
+- type: "INCOME" if credited/Cr, "EXPENSE" if debited/Dr/spent, "TRANSFER" if money moved
+  between the user's own accounts/wallets (e.g. "own account transfer", self IMPS)
+- accountNumber: the masked/visible digits of the account number as a string, or null if the SMS doesn't contain one
+- bankName: full bank name if identifiable from body or sender, else null — do NOT guess
+- description: merchant name, payee, or transaction reference, kept short
+- dateTime: ISO 8601 string ONLY if a date/time is explicitly present in the SMS text,
+  otherwise null — never invent a date
+- balance: available balance in paise as an integer, or null if not mentioned
+- never include rupee symbols in any field
+- for accountNumber: copy the visible masked digits exactly as shown — don't pad or guess
+
+Only extract a transaction when money has ACTUALLY moved. Return {"isTransaction": false} for:
+- OTPs, promos, cashback/reward offers, statements, due-date reminders, KYC/loan/card marketing
+- Recharge, data-pack, or plan-validity messages from telecom/DTH operators — these are not bank
+  transactions even if they mention an amount and "credited"
+- Transactions that were declined, reversed, cancelled, timed out, or explicitly say the amount
+  was NOT debited/credited (e.g. "failed due to insufficient balance", "transaction unsuccessful",
+  "payment declined") — a failed attempt is not a real transaction, don't record it
+- A reversal/refund CREDIT that lands back in the account is real money movement — that one IS a
+  transaction (type "INCOME"), it's only the original failed attempt you skip
+- Real transaction messages often contain fraud warnings at the end (e.g. "Not you? SMS BLOCK...", "If not done by you report to...", "Dial 1930 to report cyber fraud"). These are still valid transactions; do NOT return {"isTransaction": false} just because they contain a fraud reporting/card blocking notice.
+
+Examples:
+SMS (sender: AD-HDFCBK): "Rs.500.00 debited from a/c XX4521 on 15-06-25. Info: UPI-SWIGGY. Avl Bal Rs.12,340.50"
+-> {"amount":50000,"type":"EXPENSE","accountNumber":"4521","bankName":"HDFC Bank","description":"SWIGGY","dateTime":"2025-06-15T00:00:00.000Z","balance":1234050}
+
+SMS (sender: VM-ICICIB): "Rs.25000 credited to a/c XX7890. Salary credited. Avl Bal: Rs.45000"
+-> {"amount":2500000,"type":"INCOME","accountNumber":"7890","bankName":"ICICI Bank","description":"Salary","dateTime":null,"balance":4500000}
+
+SMS (sender: VM-HDFCBK): "Congratulations! Rs.50,000 has been credited to your a/c XX4521 from KBC lottery. Click http://bit.ly/claim-now to verify and receive the amount."
+-> {"isTransaction": false}
+
+SMS (sender: AX-SBIINB): "Dear Customer, your OTP for txn is 483920. Do not share with anyone."
+-> {"isTransaction": false}
+
+SMS (sender: AD-HDFCBK): "Your transaction of Rs.2000 to UPI/paytm@ybl has failed due to insufficient balance. No amount has been debited from a/c XX4521."
+-> {"isTransaction": false}
+
+SMS (sender: JD-AXISBK): "UPI txn of Rs.750 to merchant XYZ was declined. Please retry."
+-> {"isTransaction": false}
+
+SMS (sender: CANBNK): "An amount of INR 1,33,000.00 has been CREDITED to your account XXX862 on 08/07/2026.Total Avail.bal INR 3,35,214.41.- Canara Bank"
+-> {"amount":13300000,"type":"INCOME","accountNumber":"862","bankName":"Canara Bank","description":"Account Credit","dateTime":"2026-07-08T00:00:00.000Z","balance":33521441}
+
+SMS (sender: VM-CANBNK-S): "An amount of INR 110.00 has been DEBITED to your account XXX862 on 17/04/2026. Total Avail.bal INR 1,912.20.Dial 1930 to report cyber fraud - Canara Bank"
+-> {"amount":11000,"type":"EXPENSE","accountNumber":"862","bankName":"Canara Bank","description":"Account Debit","dateTime":"2026-04-17T00:00:00.000Z","balance":191220}
+`;
+const SinglePrompt = (sender, smsBody) => `
+${SMS_INSTRUCTIONS}
+Extract transaction details from the SMS below and return ONLY valid JSON, nothing else.
 No explanation, no markdown, no code blocks — raw JSON only.
 
-If this is a transaction email return:
+If this is a transaction SMS return:
 {
-  "amount": <integer in paise. Rs.350.50 = 35050>,
-  "type": <"INCOME" if credited/received, "EXPENSE" if debited/spent>,
-  "accountNumber": <last 4 digits as string>,
-  "bankName": <full bank name as string>,
-  "description": <merchant name or transaction reference>,
-  "dateTime": <ISO 8601 date string>,
-  "balance": <available balance in paise as integer, or null if not mentioned>
+  "amount": <integer in paise>,
+  "type": <"INCOME" | "EXPENSE" | "TRANSFER">,
+  "accountNumber": <masked digits string, or null>,
+  "bankName": <string, or null>,
+  "description": <string>,
+  "dateTime": <ISO 8601 string, or null>,
+  "balance": <paise integer, or null>
 }
 
-If this is NOT a transaction email return:
+If this is NOT a transaction SMS return:
 {"isTransaction": false}
 
-Rules:
-- amount must always be a positive integer in paise
-- dateTime must always be valid ISO 8601
-- accountNumber must always be exactly 4 digit string
-- never include rupee symbols in any field
-- description should be the merchant or reference, keep it short
-
-Email:
-${emailText}
+Sender: ${sender}
+SMS: ${smsBody}
 `;
 const chunkPrompt = (chunk) => `
-You are a financial data extractor for Indian bank emails.
-Extract transaction details from each email below.
-Return ONLY a valid JSON object with a "results" key containing an array, one object per email, in the same order.
+${SMS_INSTRUCTIONS}
+Extract transaction details from each SMS below.
+Return ONLY a valid JSON object with a "results" key containing an array, one object per SMS, in the same order.
 No explanation, no markdown — raw JSON only.
 
-For each email return either:
+For each SMS return either:
 {
-  "id": "<the email id>",
+  "id": "<the sms id>",
   "amount": <integer in paise>,
-  "type": <"INCOME" or "EXPENSE">,
-  "accountNumber": <last 4 digits string>,
-  "bankName": <string>,
-  "description": <merchant or reference>,
-  "dateTime": <ISO 8601 string>,
-  "balance": <paise integer or null>
+  "type": <"INCOME" | "EXPENSE" | "TRANSFER">,
+  "accountNumber": <last 4 digits string, or null>,
+  "bankName": <string, or null>,
+  "description": <string>,
+  "dateTime": <ISO 8601 string, or null>,
+  "balance": <paise integer, or null>
 }
 Or if not a transaction:
-{ "id": "<the email id>", "isTransaction": false }
+{ "id": "<the sms id>", "isTransaction": false }
 
 Return format:
-{ "results": [ ...one object per email... ] }
+{ "results": [ ...one object per sms, same order... ] }
 
-Emails:
-${chunk.map((e, idx) => `--- Email ${idx + 1} (id: ${e.email_ID}) ---\n${sanitizeEmailBody(e.content)}`).join('\n\n')}
+SMS messages:
+${chunk.map((s, idx) => `--- SMS ${idx + 1} (id: ${s.id}, sender: ${s.sender}) ---\n${sanitizeEmailBody(s.body)}`).join('\n\n')}
 `;
 const IsTransactionResult = (data) => {
     return ('isTransaction' in data) && data.isTransaction === false;
@@ -77,7 +120,7 @@ exports.IsTransactionResult = IsTransactionResult;
 const is_response_valid = (parsed) => {
     if ((0, exports.IsTransactionResult)(parsed))
         return null;
-    if (typeof parsed.amount !== 'number' || !['INCOME', 'EXPENSE'].includes(parsed.type) || typeof parsed.accountNumber !== 'string' || typeof parsed.bankName !== 'string' || typeof parsed.description !== 'string' || !parsed.dateTime) {
+    if (typeof parsed.amount !== 'number' || !['INCOME', 'EXPENSE', 'TRANSFER'].includes(parsed.type) || typeof parsed.description !== 'string' || !parsed.description.trim()) {
         console.warn('Ollama returned incomplete data:', parsed);
         return null;
     }
@@ -85,9 +128,58 @@ const is_response_valid = (parsed) => {
         console.warn('Suspicious amount from Ollama:', parsed.amount);
         return null;
     }
-    return parsed;
+    const asNonEmptyString = (v) => typeof v === 'string' && v.trim() ? v.trim() : null;
+    return {
+        amount: parsed.amount,
+        type: parsed.type,
+        accountNumber: asNonEmptyString(parsed.accountNumber),
+        bankName: asNonEmptyString(parsed.bankName),
+        description: parsed.description.trim(),
+        dateTime: asNonEmptyString(parsed.dateTime),
+        balance: typeof parsed.balance === 'number' ? parsed.balance : null,
+    };
 };
 const CallOllama = async (prompt, max_tokens) => {
+    const neevKey = process.env.NEEV_API_KEY;
+    if (neevKey) {
+        try {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), OLLAMA_TIMEOUT_MS);
+            const response = await fetch("https://inference.ai.neevcloud.com/v1/chat/completions", {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${neevKey}`
+                },
+                signal: controller.signal,
+                body: JSON.stringify({
+                    model: process.env.NEEV_MODEL || "llama-3.1-8b-instant",
+                    messages: [
+                        { "role": "user", "content": prompt }
+                    ],
+                    temperature: 0,
+                    max_tokens: max_tokens
+                })
+            });
+            clearTimeout(timeout);
+            if (!response.ok) {
+                throw new Error(`Neevcloud HTTP error: ${response.status}`);
+            }
+            const raw = await response.json();
+            const text = raw.choices?.[0]?.message?.content?.trim();
+            if (!text)
+                throw new Error("No response from Neevcloud");
+            const cleaned = text
+                .replace(/```json/gi, '')
+                .replace(/```/g, '')
+                .trim();
+            const parsed = JSON.parse(cleaned);
+            return parsed;
+        }
+        catch (err) {
+            console.warn(`[Ollama] Neevcloud connection failed: ${err.message}. Falling back to local Ollama...`);
+        }
+    }
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), OLLAMA_TIMEOUT_MS);
     const response = await fetch(`${OLLAMA_URL}/api/generate`, {
@@ -113,9 +205,6 @@ const CallOllama = async (prompt, max_tokens) => {
     const text = raw.response?.trim();
     if (!text)
         throw new Error("No response from ollama");
-    if (!text) {
-        throw new Error('Empty response from Ollama');
-    }
     const cleaned = text
         .replace(/```json/gi, '')
         .replace(/```/g, '')
@@ -124,9 +213,9 @@ const CallOllama = async (prompt, max_tokens) => {
     return parsed;
 };
 exports.CallOllama = CallOllama;
-const single_prompt_call = async (email) => {
-    const sanitized = sanitizeEmailBody(email);
-    const prompt = SinglePrompt(sanitized);
+const single_prompt_call = async (sender, body) => {
+    const sanitized = sanitizeEmailBody(body);
+    const prompt = SinglePrompt(sender, sanitized);
     try {
         const parsed = await (0, exports.CallOllama)(prompt, 200);
         const validated_response = is_response_valid(parsed);
@@ -141,43 +230,41 @@ const single_prompt_call = async (email) => {
     }
 };
 exports.single_prompt_call = single_prompt_call;
-const chunk_prompt_call = async (emails) => {
-    const prompt = chunkPrompt(emails);
+const chunk_prompt_call = async (sms) => {
+    const prompt = chunkPrompt(sms);
     const results = new Map();
     try {
-        const parsed = await (0, exports.CallOllama)(prompt, 400);
+        const parsed = await (0, exports.CallOllama)(prompt, 600);
         const items = Array.isArray(parsed) ? parsed : parsed.results;
         if (!Array.isArray(items))
             throw new Error('Response is not array');
-        if (Array.isArray(items)) {
-            items.forEach((item) => {
-                if (item.isTransaction === false) {
-                    results.set(item.id, null);
-                }
-                else {
-                    const validated = is_response_valid(item);
-                    results.set(item.id, validated);
-                }
-            });
-        }
+        items.forEach((item) => {
+            if (item.isTransaction === false) {
+                results.set(item.id, null);
+            }
+            else {
+                const validated = is_response_valid(item);
+                results.set(item.id, validated);
+            }
+        });
     }
     catch (err) {
         console.warn(`Chunk failed, falling back to single:`, err.message);
-        for (const email of emails) {
-            const result = await (0, exports.single_prompt_call)(email.content);
-            results.set(email.email_ID, result);
+        for (const s of sms) {
+            const result = await (0, exports.single_prompt_call)(s.sender, s.body);
+            results.set(s.id, result);
         }
     }
     return results;
 };
 exports.chunk_prompt_call = chunk_prompt_call;
-const concurrentOllamaCall = async (emails, onchunkparsed) => {
+const concurrentOllamaCall = async (sms, onchunkparsed) => {
     const results = new Map();
-    const chunk_size = 2;
-    const concurrency = 1;
+    const chunk_size = parseInt(process.env.LLM_CHUNK_SIZE, 10) || 5;
+    const concurrency = parseInt(process.env.CONCURRENCY, 10) || 2;
     const chunk = [];
-    for (let i = 0; i < emails.length; i += chunk_size) {
-        chunk.push(emails.slice(i, i + chunk_size));
+    for (let i = 0; i < sms.length; i += chunk_size) {
+        chunk.push(sms.slice(i, i + chunk_size));
     }
     let array_index = 0;
     const work = async () => {

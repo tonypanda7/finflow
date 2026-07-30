@@ -6,6 +6,9 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.verifyToken = exports.generateToken = void 0;
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const jwtsercet = process.env.JWT_SECRET;
+if (!jwtsercet) {
+    throw new Error("FATAL: JWT_SECRET environment variable is missing inside backend configuration.");
+}
 const generateToken = (userId) => {
     return jsonwebtoken_1.default.sign({ userId }, jwtsercet, { expiresIn: '7d' });
 };

@@ -1,5 +1,6 @@
 import React, { useState, useCallback } from 'react'
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect } from '@react-navigation/native'
 import { ChevronLeft, Sparkles, ArrowUpRight, ArrowDownLeft } from 'lucide-react-native'
 import { useTheme } from '../../theme/ThemeContext'
@@ -51,14 +52,16 @@ export default function ReviewScreen({ navigation }: any) {
 
   if (loading && queue.length === 0) {
     return (
-      <View style={[styles.loader, { backgroundColor: colors.background }]}>
-        <ActivityIndicator size="large" color={RED} />
-      </View>
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
+        <View style={[styles.loader, { backgroundColor: colors.background }]}>
+          <ActivityIndicator size="large" color={RED} />
+        </View>
+      </SafeAreaView>
     )
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <TouchableOpacity
@@ -158,7 +161,7 @@ export default function ReviewScreen({ navigation }: any) {
           })
         )}
       </ScrollView>
-    </View>
+    </SafeAreaView>
   )
 }
 

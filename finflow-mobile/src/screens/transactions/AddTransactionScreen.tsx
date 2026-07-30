@@ -16,7 +16,7 @@ const CATEGORIES = [
   { label: '📦 Other', value: 'OTHER' },
 ]
 
-export default function AddTransactionScreen({ navigation }: any) {
+export default function AddTransactionScreen({ navigation, route }: any) {
   const [loading, setLoading] = useState(false)
   const [accounts, setAccounts] = useState<any[]>([])
   const [loadingAccounts, setLoadingAccounts] = useState(true)
@@ -36,7 +36,10 @@ export default function AddTransactionScreen({ navigation }: any) {
         const fetchedAccounts = res.data.acc || []
         setAccounts(fetchedAccounts)
         if (fetchedAccounts.length > 0) {
-          setBankAccountId(fetchedAccounts[0].id)
+          // If we should use cash, check if a CASH account exists, otherwise fallback to first
+          const useCash = route?.params?.useCashAccount
+          const cashAcc = useCash ? fetchedAccounts.find((a: any) => a.accountType === 'CASH') : null
+          setBankAccountId(cashAcc ? cashAcc.id : fetchedAccounts[0].id)
         }
       } catch (err) {
         Alert.alert('Error', 'Failed to retrieve accounts list')
@@ -45,7 +48,20 @@ export default function AddTransactionScreen({ navigation }: any) {
       }
     }
     fetchAccounts()
-  }, [])
+  }, [route?.params])
+
+  // Prefill params if navigating with data (e.g. from notification actions)
+  useEffect(() => {
+    if (route?.params?.prefillType) {
+      setType(route.params.prefillType)
+    }
+    if (route?.params?.prefillCategory) {
+      setCategory(route.params.prefillCategory)
+    }
+    if (route?.params?.prefillDescription) {
+      setDescription(route.params.prefillDescription)
+    }
+  }, [route?.params])
 
   const handleSubmit = async () => {
     const numericAmount = parseFloat(amount)

@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect, useMemo } from 'react'
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Dimensions } from 'react-native'
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Dimensions, Animated } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect } from '@react-navigation/native'
 import { LineChart, PieChart } from 'react-native-gifted-charts'
@@ -10,6 +10,7 @@ import { fonts, RED, GREEN } from '../../theme/color'
 import { transactionAPI, reviewAPI, analyticsAPI } from '../../services/api'
 import TransactionCard from '../../components/TransactionCard'
 import EmptyState from '../../components/EmptyState'
+import { triggerManualSmsSync } from '../../utils/smsSync'
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window')
 const PIE_COLORS = ['#e8384f', '#6366f1', '#f59e0b', '#06b6d4', '#22c55e', '#8b5cf6', '#ec4899', '#14b8a6']
@@ -23,6 +24,10 @@ export default function DashboardScreen({ navigation }: any) {
   const [reviewCount, setReviewCount] = useState(0)
   const [recentTransactions, setRecentTransactions] = useState<any[]>([])
 
+  const handleManualSync = async () => {
+    await triggerManualSmsSync(fetchDashboardData)
+  }
+
   const [summary, setSummary] = useState<any>(null)
   const [period, setPeriod] = useState<Period>('monthly')
   const [daily, setDaily] = useState<any[]>([])
@@ -31,15 +36,107 @@ export default function DashboardScreen({ navigation }: any) {
   const [categories, setCategories] = useState<any[]>([])
   const [selectedPoint, setSelectedPoint] = useState<any>(null)
 
+  // Category specific states for Dashboard
+  const [catPeriod, setCatPeriod] = useState<Period>('monthly')
+  const [catDate, setCatDate] = useState<Date>(new Date())
+  const [catLoading, setCatLoading] = useState(false)
+
+  const catAnimVal = React.useRef(new Animated.Value(0)).current
+
+  useEffect(() => {
+    catAnimVal.setValue(0)
+    Animated.timing(catAnimVal, {
+      toValue: 1,
+      duration: 600,
+      useNativeDriver: true,
+    }).start()
+  }, [catPeriod, catDate, categories])
+
+  const catRotate = catAnimVal.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg']
+  })
+  const catScale = catAnimVal.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.3, 1]
+  })
+
   useEffect(() => {
     setSelectedPoint(null)
   }, [period])
+
+  const goPrevCatPeriod = () => {
+    const nextDate = new Date(catDate)
+    if (catPeriod === 'daily') {
+      nextDate.setDate(nextDate.getDate() - 1)
+    } else if (catPeriod === 'weekly') {
+      nextDate.setDate(nextDate.getDate() - 7)
+    } else {
+      nextDate.setMonth(nextDate.getMonth() - 1)
+    }
+    setCatDate(nextDate)
+  }
+
+  const goNextCatPeriod = () => {
+    const nextDate = new Date(catDate)
+    if (catPeriod === 'daily') {
+      nextDate.setDate(nextDate.getDate() + 1)
+    } else if (catPeriod === 'weekly') {
+      nextDate.setDate(nextDate.getDate() + 7)
+    } else {
+      nextDate.setMonth(nextDate.getMonth() + 1)
+    }
+    if (nextDate.getTime() > new Date().getTime()) {
+      setCatDate(new Date())
+    } else {
+      setCatDate(nextDate)
+    }
+  }
+
+  const isCurrentCatPeriod = () => {
+    const today = new Date()
+    if (catPeriod === 'daily') {
+      return catDate.getFullYear() === today.getFullYear() &&
+             catDate.getMonth() === today.getMonth() &&
+             catDate.getDate() === today.getDate()
+    } else if (catPeriod === 'weekly') {
+      const getStartOfWeek = (d: Date) => {
+        const day = d.getDay()
+        const diff = d.getDate() - day + (day === 0 ? -6 : 1)
+        const res = new Date(d)
+        res.setDate(diff)
+        res.setHours(0,0,0,0)
+        return res
+      }
+      return getStartOfWeek(catDate).getTime() >= getStartOfWeek(today).getTime()
+    } else {
+      return catDate.getFullYear() === today.getFullYear() &&
+             catDate.getMonth() === today.getMonth()
+    }
+  }
+
+  const getCatPeriodLabel = () => {
+    if (catPeriod === 'daily') {
+      return catDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+    } else if (catPeriod === 'weekly') {
+      const day = catDate.getDay()
+      const diff = catDate.getDate() - day + (day === 0 ? -6 : 1)
+      const start = new Date(catDate)
+      start.setDate(diff)
+      const end = new Date(start)
+      end.setDate(start.getDate() + 6)
+      const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+      return `${fmt(start)} - ${fmt(end)}`
+    } else {
+      return catDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+    }
+  }
+
   const fetchDashboardData = async () => {
     try {
       setLoading(true)
-      const now = new Date()
-      const monthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-      const localDateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+      const nowVal = new Date()
+      const localDateStr = `${nowVal.getFullYear()}-${String(nowVal.getMonth() + 1).padStart(2, '0')}-${String(nowVal.getDate()).padStart(2, '0')}`
 
       const [
         transactionsRes,
@@ -48,15 +145,13 @@ export default function DashboardScreen({ navigation }: any) {
         dailyRes,
         weeklyRes,
         monthlyRes,
-        categoriesRes,
       ] = await Promise.all([
         transactionAPI.getAll(1),
         reviewAPI.getCount().catch(() => ({ data: { transactionsCount: 0 } })),
         analyticsAPI.summary().catch(() => ({ data: { data: null } })),
-        analyticsAPI.daily(now.getFullYear(), now.getMonth() + 1, localDateStr).catch(() => ({ data: { data: [] } })),
-        analyticsAPI.weekly(now.getFullYear(), now.getMonth() + 1).catch(() => ({ data: { data: [] } })),
+        analyticsAPI.daily(nowVal.getFullYear(), nowVal.getMonth() + 1, localDateStr).catch(() => ({ data: { data: [] } })),
+        analyticsAPI.weekly(nowVal.getFullYear(), nowVal.getMonth() + 1).catch(() => ({ data: { data: [] } })),
         analyticsAPI.monthly().catch(() => ({ data: { data: [] } })),
-        analyticsAPI.categories(monthStr).catch(() => ({ data: { data: [] } })),
       ])
 
       setRecentTransactions((transactionsRes.data.Transaction || []).slice(0, 4))
@@ -65,7 +160,6 @@ export default function DashboardScreen({ navigation }: any) {
       setDaily(dailyRes.data.data || [])
       setWeekly(weeklyRes.data.data || [])
       setMonthly(monthlyRes.data.data || [])
-      setCategories(categoriesRes.data.data || [])
     } catch (error) {
       console.error('Error loading dashboard data:', error)
     } finally {
@@ -73,10 +167,24 @@ export default function DashboardScreen({ navigation }: any) {
     }
   }
 
+  const loadCategories = async (p: Period, dateObj: Date) => {
+    try {
+      setCatLoading(true)
+      const dateStr = `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}-${String(dateObj.getDate()).padStart(2, '0')}`
+      const res = await analyticsAPI.categories(undefined, p, dateStr)
+      setCategories(res.data.data || [])
+    } catch (err) {
+      console.error('Error loading category analytics:', err)
+    } finally {
+      setCatLoading(false)
+    }
+  }
+
   useFocusEffect(
     useCallback(() => {
       fetchDashboardData()
-    }, [])
+      loadCategories(catPeriod, catDate)
+    }, [catPeriod, catDate])
   )
 
   const thisMonth = summary?.thisMonth
@@ -132,6 +240,7 @@ export default function DashboardScreen({ navigation }: any) {
 
   const memoizedChart = useMemo(() => (
     <LineChart
+      key={period}
       data={chartData}
       width={chartW - 60}
       height={160}
@@ -183,7 +292,7 @@ export default function DashboardScreen({ navigation }: any) {
         }
       }}
     />
-  ), [chartData, chartW, chartSpacing, colors.border, colors.mutedForeground, maxChartValue, initialSpacing, endSpacing])
+  ), [chartData, chartW, chartSpacing, colors.border, colors.mutedForeground, maxChartValue, initialSpacing, endSpacing, period])
 
   if (loading && !summary && recentTransactions.length === 0) {
     return (
@@ -216,7 +325,7 @@ export default function DashboardScreen({ navigation }: any) {
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.pillBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
-            onPress={() => navigation.navigate('SmsSync')}
+            onPress={handleManualSync}
             activeOpacity={0.8}
           >
             <Wifi size={13} color={colors.mutedForeground} />
@@ -374,24 +483,71 @@ export default function DashboardScreen({ navigation }: any) {
       <View style={{ marginTop: 20 }}>
         <Text style={[styles.sectionTitle, { color: colors.foreground, marginBottom: 12, fontFamily: fonts.bodySemi }]}>Category</Text>
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          {pieData.length > 0 ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <PieChart data={pieData} radius={55} innerRadius={38} innerCircleColor={colors.card} />
-              <View style={{ flex: 1, marginLeft: 16, gap: 8 }}>
-                {categories.slice(0, 6).map((cat: any, i: number) => (
-                  <View key={cat.category} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: PIE_COLORS[i % PIE_COLORS.length] }} />
-                    <Text style={[styles.captionSm, { color: colors.foreground, flex: 1, fontFamily: fonts.body }]} numberOfLines={1}>{cat.category}</Text>
-                    <Text style={[styles.captionMono, { color: colors.mutedForeground, fontFamily: fonts.mono }]}>{cat.percentage}%</Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-          ) : (
-            <Text style={[styles.caption, { color: colors.mutedForeground, textAlign: 'center', paddingVertical: 20, fontFamily: fonts.body }]}>
-              No spending recorded this month yet
+          
+          {/* Category Toggles */}
+          <View style={[styles.segmentBg, { backgroundColor: colors.muted, marginBottom: 12 }]}>
+            {(['daily', 'weekly', 'monthly'] as Period[]).map(p => (
+              <TouchableOpacity
+                key={p}
+                style={[styles.segmentBtn, { flex: 1, alignItems: 'center' }, catPeriod === p && { backgroundColor: colors.card }]}
+                onPress={() => setCatPeriod(p)}
+              >
+                <Text style={[styles.segmentText, { color: catPeriod === p ? colors.foreground : colors.mutedForeground, fontFamily: fonts.bodyBold }]}>
+                  {p === 'daily' ? 'Daily' : p === 'weekly' ? 'Weekly' : 'Monthly'}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {/* Category Date Navigation */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, marginBottom: 16 }}>
+            <TouchableOpacity onPress={goPrevCatPeriod} style={{ paddingHorizontal: 8, paddingVertical: 4 }}>
+              <Text style={{ fontSize: 20, fontWeight: '700', color: colors.foreground, fontFamily: fonts.bodyBold }}>‹</Text>
+            </TouchableOpacity>
+            <Text style={{ fontSize: 14, fontWeight: '700', color: colors.foreground, fontFamily: fonts.bodyBold, textAlign: 'center' }}>
+              {getCatPeriodLabel()}
             </Text>
-          )}
+            <TouchableOpacity onPress={goNextCatPeriod} disabled={isCurrentCatPeriod()} style={{ paddingHorizontal: 8, paddingVertical: 4 }}>
+              <Text style={[{ fontSize: 20, fontWeight: '700', fontFamily: fonts.bodyBold }, isCurrentCatPeriod() ? { color: colors.mutedForeground } : { color: colors.foreground }]}>›</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={{ position: 'relative' }}>
+            {categories.length > 0 ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', opacity: catLoading ? 0.45 : 1 }}>
+                <Animated.View style={{ transform: [{ rotate: catRotate }, { scale: catScale }] }}>
+                  <PieChart
+                    key={catPeriod + '-' + catDate.getTime()}
+                    data={pieData}
+                    radius={70}
+                    innerRadius={48}
+                    innerCircleColor={colors.card}
+                  />
+                </Animated.View>
+                <View style={{ flex: 1, marginLeft: 16, gap: 8 }}>
+                  {categories.slice(0, 6).map((cat: any, i: number) => (
+                    <View key={cat.category} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: PIE_COLORS[i % PIE_COLORS.length] }} />
+                      <Text style={[styles.captionSm, { color: colors.foreground, flex: 1, fontFamily: fonts.body }]} numberOfLines={1}>{cat.category}</Text>
+                      <Text style={[styles.captionMono, { color: colors.mutedForeground, fontFamily: fonts.mono }]}>{cat.percentage}%</Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : (
+              !catLoading && (
+                <Text style={[styles.caption, { color: colors.mutedForeground, textAlign: 'center', paddingVertical: 20, fontFamily: fonts.body }]}>
+                  No spending recorded for this period yet
+                </Text>
+              )
+            )}
+
+            {catLoading && (
+              <View style={[StyleSheet.absoluteFill, { justifyContent: 'center', alignItems: 'center', backgroundColor: 'transparent' }]}>
+                <ActivityIndicator size="small" color={RED} />
+              </View>
+            )}
+          </View>
         </View>
       </View>
 
@@ -416,7 +572,7 @@ export default function DashboardScreen({ navigation }: any) {
 
 const styles = StyleSheet.create({
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  scrollContent: { padding: 16, paddingBottom: 100 },
+  scrollContent: { padding: 16, paddingBottom: 120 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
   pillBtn: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8 },
   reviewBanner: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 16 },

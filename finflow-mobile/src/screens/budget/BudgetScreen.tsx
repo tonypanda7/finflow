@@ -21,10 +21,11 @@ const GOAL_COLOR = '#f59e0b'
 const formatInrAbs = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
 
 export default function BudgetScreen({ navigation }: any) {
-  const { colors } = useTheme()
+  const { colors, dark } = useTheme()
   const now = new Date()
   const [calYear, setCalYear] = useState(now.getFullYear())
   const [calMonth, setCalMonth] = useState(now.getMonth() + 1) // 1-indexed
+  const [selectedDay, setSelectedDay] = useState<number | null>(now.getDate())
 
   const [loading, setLoading] = useState(true)
   const [calendarBills, setCalendarBills] = useState<Record<string, any[]>>({})
@@ -58,10 +59,28 @@ export default function BudgetScreen({ navigation }: any) {
   )
 
   const handlePrevMonth = () => {
-    if (calMonth === 1) { setCalMonth(12); setCalYear((y) => y - 1) } else setCalMonth((m) => m - 1)
+    let nextMonth = calMonth - 1
+    let nextYear = calYear
+    if (calMonth === 1) {
+      nextMonth = 12
+      nextYear = calYear - 1
+    }
+    setCalMonth(nextMonth)
+    setCalYear(nextYear)
+    const isCurrent = nextYear === now.getFullYear() && nextMonth === now.getMonth() + 1
+    setSelectedDay(isCurrent ? now.getDate() : null)
   }
   const handleNextMonth = () => {
-    if (calMonth === 12) { setCalMonth(1); setCalYear((y) => y + 1) } else setCalMonth((m) => m + 1)
+    let nextMonth = calMonth + 1
+    let nextYear = calYear
+    if (calMonth === 12) {
+      nextMonth = 1
+      nextYear = calYear + 1
+    }
+    setCalMonth(nextMonth)
+    setCalYear(nextYear)
+    const isCurrent = nextYear === now.getFullYear() && nextMonth === now.getMonth() + 1
+    setSelectedDay(isCurrent ? now.getDate() : null)
   }
 
   const handlePayBill = async (id: string) => {
@@ -94,6 +113,24 @@ export default function BudgetScreen({ navigation }: any) {
     ])
   }
 
+  const handleDeleteBill = (bill: any) => {
+    Alert.alert('Delete Bill', `Remove recurring bill "${bill.name}"? This cannot be undone.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await billAPI.delete(bill.id)
+            loadData()
+          } catch (err) {
+            Alert.alert('Error', 'Failed to delete bill')
+          }
+        },
+      },
+    ])
+  }
+
   // Goal deadlines that fall within the displayed month -> calendar dots
   const goalDeadlineDays = new Set(
     goals
@@ -102,6 +139,16 @@ export default function BudgetScreen({ navigation }: any) {
       .filter((d) => d.getFullYear() === calYear && d.getMonth() + 1 === calMonth)
       .map((d) => d.getDate())
   )
+
+  const dayBills = selectedDay ? (calendarBills[String(selectedDay)] || []) : []
+  const dayGoals = selectedDay
+    ? goals.filter((g) => {
+        if (!g.deadline) return false
+        const d = new Date(g.deadline)
+        return d.getFullYear() === calYear && d.getMonth() + 1 === calMonth && d.getDate() === selectedDay
+      })
+    : []
+  const hasInlineItems = dayBills.length > 0 || dayGoals.length > 0
 
   const daysInMonth = new Date(calYear, calMonth, 0).getDate()
   const firstDayOfWeek = new Date(calYear, calMonth - 1, 1).getDay()
@@ -142,23 +189,103 @@ export default function BudgetScreen({ navigation }: any) {
             const hasBill = !!calendarBills[String(d)]?.length
             const hasGoalDeadline = goalDeadlineDays.has(d)
             const isToday = isCurrentMonth && d === now.getDate()
+            const isSelected = selectedDay === d
             return (
-              <View key={d} style={[styles.calCell, { alignItems: 'center', justifyContent: 'center' }]}>
-                <View style={[styles.calDay, isToday && { backgroundColor: colors.foreground }]}>
-                  <Text style={[styles.calDayText, { color: isToday ? colors.card : colors.foreground, fontFamily: fonts.bodyMedium }]}>{d}</Text>
+              <TouchableOpacity
+                key={d}
+                style={[styles.calCell, { alignItems: 'center', justifyContent: 'center' }]}
+                onPress={() => setSelectedDay(d)}
+                activeOpacity={0.7}
+              >
+                <View style={[
+                  styles.calDay,
+                  isToday
+                    ? (isSelected ? { borderWidth: 1.5, borderColor: colors.foreground } : { backgroundColor: colors.foreground })
+                    : (isSelected ? { backgroundColor: colors.foreground } : null)
+                ]}>
+                  <Text style={[
+                    styles.calDayText,
+                    {
+                      color: isToday
+                        ? (isSelected ? colors.foreground : colors.background)
+                        : (isSelected ? colors.background : colors.foreground),
+                      fontFamily: isSelected || isToday ? fonts.bodyBold : fonts.bodyMedium
+                    }
+                  ]}>
+                    {d}
+                  </Text>
+                  {(hasBill || hasGoalDeadline) && (
+                    <View style={{ flexDirection: 'row', gap: 2, position: 'absolute', bottom: 2, left: 0, right: 0, justifyContent: 'center' }}>
+                      {hasBill && <View style={[styles.calDot, { backgroundColor: RED }]} />}
+                      {hasGoalDeadline && <View style={[styles.calDot, { backgroundColor: GOAL_COLOR }]} />}
+                    </View>
+                  )}
                 </View>
-                {(hasBill || hasGoalDeadline) && !isToday && (
-                  <View style={{ flexDirection: 'row', gap: 2, position: 'absolute', bottom: 2 }}>
-                    {hasBill && <View style={[styles.calDot, { backgroundColor: RED }]} />}
-                    {hasGoalDeadline && <View style={[styles.calDot, { backgroundColor: GOAL_COLOR }]} />}
-                  </View>
-                )}
-              </View>
+              </TouchableOpacity>
             )
           })}
         </View>
 
-        <View style={{ flexDirection: 'row', gap: 16, marginTop: 12 }}>
+        {/* Selected Day Schedule Feed (INLINE) */}
+        {hasInlineItems && (
+          <View style={{ marginTop: 12, gap: 8 }}>
+            {dayBills.map((bill: any) => {
+              const { Icon, color } = getBillVisual(bill.name)
+              return (
+                <View key={`inline-bill-${bill.id}`} style={[styles.inlineScheduleItem, { backgroundColor: colors.muted, borderColor: colors.border }]}>
+                  <View style={[styles.iconBox, { backgroundColor: color + '20', width: 28, height: 28, borderRadius: 8 }]}>
+                    <Icon size={12} color={color} />
+                  </View>
+                  <View style={{ flex: 1, marginLeft: 10 }}>
+                    <Text style={[styles.bodyBold, { color: colors.foreground, fontFamily: fonts.bodySemi, fontSize: 13 }]} numberOfLines={1}>
+                      {bill.name}
+                    </Text>
+                    <Text style={[styles.caption, { color: RED, marginTop: 1, fontFamily: fonts.body, fontSize: 10 }]}>
+                      Bill Due
+                    </Text>
+                  </View>
+                  <Text style={[styles.monoSm, { color: colors.foreground, marginRight: 8, fontFamily: fonts.monoSemi, fontSize: 12 }]}>
+                    {formatInrAbs(bill.amount)}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => handleDeleteBill(bill)}
+                    style={[styles.calNavBtn, { backgroundColor: colors.muted }]}
+                    activeOpacity={0.7}
+                  >
+                    <Trash2 size={13} color={colors.mutedForeground} />
+                  </TouchableOpacity>
+                </View>
+              )
+            })}
+
+            {dayGoals.map((goal: any) => (
+              <TouchableOpacity
+                key={`inline-goal-${goal.id}`}
+                activeOpacity={0.8}
+                onPress={() => navigation.navigate('GoalDetail', { id: goal.id })}
+                style={[styles.inlineScheduleItem, { backgroundColor: colors.muted, borderColor: colors.border }]}
+              >
+                <View style={[styles.iconBox, { backgroundColor: GOAL_COLOR + '20', width: 28, height: 28, borderRadius: 8 }]}>
+                  <Target size={12} color={GOAL_COLOR} />
+                </View>
+                <View style={{ flex: 1, marginLeft: 10 }}>
+                  <Text style={[styles.bodyBold, { color: colors.foreground, fontFamily: fonts.bodySemi, fontSize: 13 }]} numberOfLines={1}>
+                    {goal.emoji} {goal.name}
+                  </Text>
+                  <Text style={[styles.caption, { color: GOAL_COLOR, marginTop: 1, fontFamily: fonts.body, fontSize: 10 }]}>
+                    Goal Deadline
+                  </Text>
+                </View>
+                <Text style={[styles.monoSm, { color: colors.foreground, marginRight: 8, fontFamily: fonts.monoSemi, fontSize: 12 }]}>
+                  {formatInrAbs(goal.targetAmount)}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+
+        {/* Legend */}
+        <View style={{ flexDirection: 'row', gap: 16, marginTop: hasInlineItems ? 12 : 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: RED }} />
             <Text style={[styles.caption, { color: colors.mutedForeground, fontFamily: fonts.body }]}>Bill due dates</Text>
@@ -169,6 +296,8 @@ export default function BudgetScreen({ navigation }: any) {
           </View>
         </View>
       </View>
+
+
 
       {loading && bills.length === 0 && goals.length === 0 ? (
         <ActivityIndicator size="large" color={RED} style={{ marginTop: 20 }} />
@@ -207,27 +336,13 @@ export default function BudgetScreen({ navigation }: any) {
                   <Text style={[styles.monoSm, { color: colors.foreground, marginRight: 10, fontFamily: fonts.monoSemi }]}>
                     {formatInrAbs(bill.amount)}
                   </Text>
-                  {bill.isPaid ? (
-                    <View style={[styles.calTagBtn, { backgroundColor: GREEN + '18' }]}>
-                      <Check size={11} color={GREEN} />
-                      <Text style={[styles.captionSm, { color: GREEN, marginLeft: 3, fontFamily: fonts.bodySemi }]}>Paid</Text>
-                    </View>
-                  ) : (
-                    <TouchableOpacity
-                      onPress={() => handlePayBill(bill.id)}
-                      disabled={payingId === bill.id}
-                      style={[styles.calTagBtn, { backgroundColor: colors.foreground }]}
-                    >
-                      {payingId === bill.id ? (
-                        <ActivityIndicator size="small" color={colors.card} />
-                      ) : (
-                        <>
-                          <Calendar size={11} color={colors.card} />
-                          <Text style={[styles.captionSm, { color: colors.card, marginLeft: 3, fontFamily: fonts.bodySemi }]}>Pay</Text>
-                        </>
-                      )}
-                    </TouchableOpacity>
-                  )}
+                  <TouchableOpacity
+                    onPress={() => handleDeleteBill(bill)}
+                    style={[styles.calNavBtn, { backgroundColor: colors.muted }]}
+                    activeOpacity={0.7}
+                  >
+                    <Trash2 size={13} color={colors.mutedForeground} />
+                  </TouchableOpacity>
                 </View>
               )
             })
@@ -255,14 +370,16 @@ export default function BudgetScreen({ navigation }: any) {
             goals.map((goal) => {
               const pct = Math.min((goal.savedAmount / goal.targetAmount) * 100, 100)
               return (
-                <TouchableOpacity
+                <View
                   key={goal.id}
-                  activeOpacity={0.8}
-                  onPress={() => navigation.navigate('GoalDetail', { id: goal.id })}
                   style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, marginBottom: 10, flexDirection: 'column', alignItems: 'stretch' }]}
                 >
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      onPress={() => navigation.navigate('GoalDetail', { id: goal.id })}
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}
+                    >
                       <View style={[styles.iconBox, { backgroundColor: GOAL_COLOR + '20' }]}>
                         <Target size={15} color={GOAL_COLOR} />
                       </View>
@@ -274,22 +391,31 @@ export default function BudgetScreen({ navigation }: any) {
                           </Text>
                         )}
                       </View>
-                    </View>
-                    <TouchableOpacity onPress={() => handleDeleteGoal(goal)} style={[styles.calNavBtn, { backgroundColor: colors.muted }]}>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => handleDeleteGoal(goal)}
+                      style={[styles.calNavBtn, { backgroundColor: colors.muted }]}
+                      activeOpacity={0.7}
+                    >
                       <Trash2 size={13} color={colors.mutedForeground} />
                     </TouchableOpacity>
                   </View>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
-                    <Text style={[styles.monoSm, { color: colors.foreground, fontFamily: fonts.monoSemi }]}>{formatInrAbs(goal.savedAmount)}</Text>
-                    <Text style={[styles.captionMono, { color: colors.mutedForeground, fontFamily: fonts.mono }]}>{formatInrAbs(goal.targetAmount)}</Text>
-                  </View>
-                  <View style={[styles.progressTrack, { backgroundColor: colors.muted }]}>
-                    <View style={[styles.progressFill, { width: `${pct}%`, backgroundColor: GOAL_COLOR }]} />
-                  </View>
-                  <Text style={[styles.caption, { color: colors.mutedForeground, marginTop: 6, fontFamily: fonts.body }]}>
-                    {formatInrAbs(goal.targetAmount - goal.savedAmount)} more to go · {pct.toFixed(0)}% saved
-                  </Text>
-                </TouchableOpacity>
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={() => navigation.navigate('GoalDetail', { id: goal.id })}
+                  >
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
+                      <Text style={[styles.monoSm, { color: colors.foreground, fontFamily: fonts.monoSemi }]}>{formatInrAbs(goal.savedAmount)}</Text>
+                      <Text style={[styles.captionMono, { color: colors.mutedForeground, fontFamily: fonts.mono }]}>{formatInrAbs(goal.targetAmount)}</Text>
+                    </View>
+                    <View style={[styles.progressTrack, { backgroundColor: colors.muted }]}>
+                      <View style={[styles.progressFill, { width: `${pct}%`, backgroundColor: GOAL_COLOR }]} />
+                    </View>
+                    <Text style={[styles.caption, { color: colors.mutedForeground, marginTop: 6, fontFamily: fonts.body }]}>
+                      {formatInrAbs(goal.targetAmount - goal.savedAmount)} more to go · {pct.toFixed(0)}% saved
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               )
             })
           )}
@@ -308,8 +434,8 @@ const styles = StyleSheet.create({
   calNavBtn: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   calGrid: { flexDirection: 'row', flexWrap: 'wrap' },
   calDayLabel: { width: `${100 / 7}%` as any, textAlign: 'center', fontSize: 10, paddingVertical: 4 },
-  calCell: { width: `${100 / 7}%` as any, aspectRatio: 1, alignItems: 'center', justifyContent: 'center' },
-  calDay: { width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  calCell: { width: `${100 / 7}%` as any, height: 36, alignItems: 'center', justifyContent: 'center' },
+  calDay: { width: 28, height: 28, borderRadius: 10, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   calDayText: { fontSize: 12 },
   calDot: { width: 4, height: 4, borderRadius: 2 },
   calTagBtn: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 6, borderRadius: 10 },
@@ -325,4 +451,5 @@ const styles = StyleSheet.create({
   captionSm: { fontSize: 11 },
   captionMono: { fontSize: 11 },
   monoSm: { fontSize: 13 },
+  inlineScheduleItem: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, marginBottom: 4 },
 })

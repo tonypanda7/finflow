@@ -1,8 +1,8 @@
-import { Text, TextStyle } from 'react-native'
+import { Text, TextStyle, StyleProp } from 'react-native'
 
 interface Props {
   paise:     number
-  style?:    TextStyle
+  style?:    StyleProp<TextStyle>
   showSign?: boolean   // show + or - prefix
   type?:     'INCOME' | 'EXPENSE' | 'TRANSFER'
 }

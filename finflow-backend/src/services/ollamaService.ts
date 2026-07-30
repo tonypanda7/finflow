@@ -60,7 +60,7 @@ Only extract a transaction when money has ACTUALLY moved. Return {"isTransaction
   "payment declined") — a failed attempt is not a real transaction, don't record it
 - A reversal/refund CREDIT that lands back in the account is real money movement — that one IS a
   transaction (type "INCOME"), it's only the original failed attempt you skip
-- Real transaction messages often contain fraud warnings at the end (e.g. "Not you? SMS BLOCK...", "If not done by you report to..."). These are still valid transactions; do NOT return {"isTransaction": false} just because they contain a fraud reporting/card blocking notice.
+- Real transaction messages often contain fraud warnings at the end (e.g. "Not you? SMS BLOCK...", "If not done by you report to...", "Dial 1930 to report cyber fraud"). These are still valid transactions; do NOT return {"isTransaction": false} just because they contain a fraud reporting/card blocking notice.
 
 Examples:
 SMS (sender: AD-HDFCBK): "Rs.500.00 debited from a/c XX4521 on 15-06-25. Info: UPI-SWIGGY. Avl Bal Rs.12,340.50"
@@ -83,6 +83,9 @@ SMS (sender: JD-AXISBK): "UPI txn of Rs.750 to merchant XYZ was declined. Please
 
 SMS (sender: CANBNK): "An amount of INR 1,33,000.00 has been CREDITED to your account XXX862 on 08/07/2026.Total Avail.bal INR 3,35,214.41.- Canara Bank"
 -> {"amount":13300000,"type":"INCOME","accountNumber":"862","bankName":"Canara Bank","description":"Account Credit","dateTime":"2026-07-08T00:00:00.000Z","balance":33521441}
+
+SMS (sender: VM-CANBNK-S): "An amount of INR 110.00 has been DEBITED to your account XXX862 on 17/04/2026. Total Avail.bal INR 1,912.20.Dial 1930 to report cyber fraud - Canara Bank"
+-> {"amount":11000,"type":"EXPENSE","accountNumber":"862","bankName":"Canara Bank","description":"Account Debit","dateTime":"2026-04-17T00:00:00.000Z","balance":191220}
 `
 
 const SinglePrompt = (sender: string, smsBody: string): string => `
@@ -168,6 +171,45 @@ const is_response_valid=(parsed:any):ParesedTransaction|null=>{
 }
 
 export const CallOllama = async (prompt:string,max_tokens:number): Promise<any> => {
+    const neevKey = process.env.NEEV_API_KEY
+    if (neevKey) {
+        try {
+            const controller = new AbortController()
+            const timeout = setTimeout(() => controller.abort(), OLLAMA_TIMEOUT_MS)
+            const response = await fetch("https://inference.ai.neevcloud.com/v1/chat/completions", {
+                method: 'POST',
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${neevKey}`
+                },
+                signal: controller.signal,
+                body: JSON.stringify({
+                    model: process.env.NEEV_MODEL || "llama-3.1-8b-instant",
+                    messages: [
+                        { "role": "user", "content": prompt }
+                    ],
+                    temperature: 0,
+                    max_tokens: max_tokens
+                })
+            })
+            clearTimeout(timeout)
+            if (!response.ok) {
+                throw new Error(`Neevcloud HTTP error: ${response.status}`)
+            }
+            const raw = await response.json()
+            const text: string = raw.choices?.[0]?.message?.content?.trim()
+            if (!text) throw new Error("No response from Neevcloud")
+            const cleaned = text
+                .replace(/```json/gi, '')
+                .replace(/```/g, '')
+                .trim()
+
+            const parsed = JSON.parse(cleaned)
+            return parsed
+        } catch (err: any) {
+            console.warn(`[Ollama] Neevcloud connection failed: ${err.message}. Falling back to local Ollama...`)
+        }
+    }
 
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), OLLAMA_TIMEOUT_MS)
@@ -194,16 +236,12 @@ export const CallOllama = async (prompt:string,max_tokens:number): Promise<any> 
 
     const text: string = raw.response?.trim()
     if (!text) throw new Error("No response from ollama")
-    if (!text) {
-        throw new Error('Empty response from Ollama')
-    }
     const cleaned = text
         .replace(/```json/gi, '')
         .replace(/```/g, '')
         .trim()
 
     const parsed = JSON.parse(cleaned)
-        
     return parsed 
 } 
 
@@ -255,8 +293,8 @@ export const chunk_prompt_call = async (sms:SmsInput[]) : Promise<Map<string, Pa
 export const concurrentOllamaCall = async (sms:SmsInput[],onchunkparsed?:(parsed:Map<string,ParesedTransaction|null>)=>Promise<void>):Promise<Map<string,ParesedTransaction|null>> => {
     const results = new Map<string,ParesedTransaction|null>()
 
-    const chunk_size=2
-    const concurrency =1
+    const chunk_size = parseInt(process.env.LLM_CHUNK_SIZE!, 10) || 5
+    const concurrency = parseInt(process.env.CONCURRENCY!, 10) || 2
     const chunk : SmsInput[][] =[]
     for(let i=0;i<sms.length;i+=chunk_size){
         chunk.push(sms.slice(i,i+chunk_size))

@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.removeTransactions = exports.updateTransactions = exports.viewTransaction = exports.viewTransactions = exports.addTransaction = void 0;
 const transactionService_1 = require("../services/transactionService");
 const goalService_1 = require("../services/goalService");
+const classificationServices_1 = require("../services/classificationServices");
 const addTransaction = async (req, res) => {
     try {
         if (!req.userId) {
@@ -20,13 +21,15 @@ const addTransaction = async (req, res) => {
             return res.status(400).json({ message: "Invalid Amount" });
         }
         const Transaction = await (0, transactionService_1.createTransaction)(userId, bankAccountId, type, amount, description, new Date(dateTime), note);
+        (0, classificationServices_1.classifyTransaction)(userId, Transaction.id, Transaction.description).catch(err => console.warn(`[Transaction] Classification failed for ${Transaction.id}: ${err.message}`));
         const goalWarnings = Transaction.type === 'EXPENSE'
             ? await (0, goalService_1.getGoalImpactWarning)(userId, Transaction.amount).catch(() => [])
             : [];
         return res.status(201).json({ message: "Transaction added", Transaction, goalWarnings });
     }
     catch (error) {
-        return res.status(500).json({ message: "Server Error!!!", error });
+        console.error('[TransactionController] addTransaction error:', error);
+        return res.status(500).json({ message: "Server Error!!!" });
     }
 };
 exports.addTransaction = addTransaction;
@@ -35,7 +38,8 @@ const viewTransactions = async (req, res) => {
         const userId = req.userId;
         const limit = 20;
         const page = parseInt(req.query.page) || 1;
-        const Transaction = await (0, transactionService_1.getTransactions)(userId, limit, (page - 1) * limit);
+        const days = req.query.days ? parseInt(req.query.days) : undefined;
+        const Transaction = await (0, transactionService_1.getTransactions)(userId, limit, (page - 1) * limit, days);
         res.status(200).json({
             Transaction, page, limit
         });
@@ -74,7 +78,7 @@ const updateTransactions = async (req, res) => {
             ...(description && { description }),
             ...(dateTime && { dateTime: new Date(dateTime) }),
             ...(note && { note }),
-            ...(category && { category, CategorySource: 'Manual' })
+            ...(category && { category, categorySource: 'MANUAL' })
         };
         await (0, transactionService_1.editTransaction)(id, userId, updateData);
         res.status(200).json({ message: 'transaction updated!' });

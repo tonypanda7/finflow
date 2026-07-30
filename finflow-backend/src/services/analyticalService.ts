@@ -185,32 +185,54 @@ export const getMonthlyAnalytics = async(userId:string)=>{
     return Object.values(months).sort((a, b) => a.month.localeCompare(b.month))
 }
 
-export const getCategoryAnalytics = async(userId:string,month?:string)=>{
-    const date = new Date()
-    const target = month ? new Date(month+'-01'):new Date(date.getFullYear(),date.getMonth(),1)
+export const getCategoryAnalytics = async (
+    userId: string,
+    period: 'daily' | 'weekly' | 'monthly' = 'monthly',
+    dateStr?: string
+) => {
+    const targetDate = dateStr ? new Date(dateStr) : new Date()
+    let start: Date
+    let end: Date
 
-    const monthStart = new Date(target.getFullYear(),target.getMonth(),1)
-    const monthEnd = new Date(target.getFullYear(),target.getMonth()+1,0,23,59,59)
+    if (period === 'daily') {
+        start = new Date(targetDate)
+        start.setHours(0, 0, 0, 0)
+        end = new Date(targetDate)
+        end.setHours(23, 59, 59, 999)
+    } else if (period === 'weekly') {
+        const day = targetDate.getDay()
+        const diff = targetDate.getDate() - day + (day === 0 ? -6 : 1)
+        start = new Date(targetDate)
+        start.setDate(diff)
+        start.setHours(0, 0, 0, 0)
+
+        end = new Date(start)
+        end.setDate(start.getDate() + 6)
+        end.setHours(23, 59, 59, 999)
+    } else {
+        start = new Date(targetDate.getFullYear(), targetDate.getMonth(), 1)
+        end = new Date(targetDate.getFullYear(), targetDate.getMonth() + 1, 0, 23, 59, 59, 999)
+    }
 
     const transactions = await prisma.transaction.findMany({
         where: {
-        userId,
-        dateTime: { gte: monthStart, lte: monthEnd },
-        type:     'EXPENSE'
+            userId,
+            dateTime: { gte: start, lte: end },
+            type: 'EXPENSE'
         },
-        select: { amount: true, type: true,category:true }
+        select: { amount: true, type: true, category: true }
     })
 
-    const categoryAnalytics : Record<string,number> = {}
+    const categoryAnalytics: Record<string, number> = {}
     let grandTotal = 0
 
-    transactions.forEach(tx=>{
-        categoryAnalytics[tx.category]=(categoryAnalytics[tx.category]||0)+tx.amount
-        grandTotal+=tx.amount
+    transactions.forEach(tx => {
+        categoryAnalytics[tx.category] = (categoryAnalytics[tx.category] || 0) + tx.amount
+        grandTotal += tx.amount
     })
 
-    return Object.entries(categoryAnalytics).map(([category,amount])=>({
-        category,amount,percentage:amount>0?Math.round(amount/grandTotal*100):0
+    return Object.entries(categoryAnalytics).map(([category, amount]) => ({
+        category, amount, percentage: amount > 0 ? Math.round(amount / grandTotal * 100) : 0
     })).sort((a, b) => b.amount - a.amount)
 }
 

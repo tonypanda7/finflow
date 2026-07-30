@@ -7,9 +7,21 @@ exports.deleteBill = exports.updateBill = exports.payBill = exports.getCalendar 
 const client_1 = require("@prisma/client");
 const prisma_1 = __importDefault(require("../services/prisma"));
 const billService_1 = require("../services/billService");
+const parseDateOnly = (value) => {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+        return null;
+    const [year, month, day] = value.split('-').map(Number);
+    const date = new Date(year, month - 1, day, 12);
+    return date.getFullYear() === year &&
+        date.getMonth() === month - 1 &&
+        date.getDate() === day
+        ? date
+        : null;
+};
 const addBill = async (req, res) => {
     try {
         const { name, amount, dueDate, frequency, description, reminderDays } = req.body;
+        const parsedDate = parseDateOnly(dueDate);
         if (!name || !amount || !dueDate || !frequency) {
             return res.status(400).json({ message: 'Name, amount, dueDate and frequency are required' });
         }
@@ -19,7 +31,10 @@ const addBill = async (req, res) => {
         if (!Number.isInteger(amount) || amount <= 0) {
             return res.status(400).json({ message: 'Amount must be a positive integer in paise' });
         }
-        const bill = await (0, billService_1.createBill)(req.userId, name, amount, new Date(dueDate), frequency, description, reminderDays ?? 3);
+        if (!parsedDate) {
+            return res.status(400).json({ message: 'Date not valid' });
+        }
+        const bill = await (0, billService_1.createBill)(req.userId, name, amount, parsedDate, frequency, description, reminderDays ?? 3);
         return res.status(201).json({ message: 'Bill created', bill });
     }
     catch {

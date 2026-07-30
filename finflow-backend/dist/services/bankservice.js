@@ -10,7 +10,28 @@ const createBankAccount = async (userId, bankName, accountType, accountNumber, b
 };
 exports.createBankAccount = createBankAccount;
 const viewAllBankAcc = async (userId) => {
-    return await prisma_1.default.bankAccount.findMany({ where: { userId }, orderBy: { createdAt: 'desc' } });
+    const accounts = await prisma_1.default.bankAccount.findMany({ where: { userId }, orderBy: { createdAt: 'desc' } });
+    // Self-healing check: Ensure every user has a default Cash Wallet account
+    const hasCash = accounts.some(acc => acc.accountType === 'CASH');
+    if (!hasCash) {
+        try {
+            const defaultCash = await prisma_1.default.bankAccount.create({
+                data: {
+                    userId,
+                    bankName: 'Cash Wallet',
+                    accountType: 'CASH',
+                    accountNumber: 'CASH_WALLET',
+                    balance: 0,
+                    color: '#22c55e', // Green
+                }
+            });
+            accounts.push(defaultCash);
+        }
+        catch (err) {
+            console.warn('[BankService] Failed to create default Cash Wallet:', err.message);
+        }
+    }
+    return accounts;
 };
 exports.viewAllBankAcc = viewAllBankAcc;
 const viewBankAcc = async (userId, id) => {

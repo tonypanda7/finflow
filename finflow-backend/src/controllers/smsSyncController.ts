@@ -17,12 +17,16 @@ export const syncSmsService = async(req:authReq,res:Response)=>{
             return res.status(400).json({ message: 'Invalid message format. Expected: smsId, body, sender, timestamp' })
         }
         
-        res.status(202).json({ message: `Processing ${messages.length} SMS messages` })
+        const result = await syncSmsForUser(userId,messages)
 
-        await syncSmsForUser(userId,messages).catch(err =>
-        console.error('[SmsController] Sync error:', err.message)
-        )
-    }catch (error) {
+        return res.status(200).json({
+            message: `Processed ${messages.length} SMS messages`,
+            success: result.success,
+            skipped: result.skipped,
+            failed: result.failed
+        })
+    }catch (error: any) {
+    console.error('[SmsController] Sync error:', error.message)
     return res.status(500).json({ message: 'Server error' })
   }
 }

@@ -1,9 +1,13 @@
 import React, { useState } from 'react'
 import {
   View, Text, TouchableOpacity, StyleSheet,
-  ScrollView, Alert, ActivityIndicator
+  ScrollView, Alert, ActivityIndicator, PermissionsAndroid, Platform
 } from 'react-native'
 import { userAPI } from '../../services/api'
+import { useTheme } from '../../theme/ThemeContext'
+import { fonts } from '../../theme/color'
+import { useAuth } from '../../hooks/useauth'
+import { scheduleDailyReviewNotification, requestNotificationPermission } from '../../services/notifications'
 
 const TIME_OPTIONS = [
   { label: 'Morning',   time: '09:00', icon: '🌅', desc: '9:00 AM' },
@@ -13,14 +17,92 @@ const TIME_OPTIONS = [
 ]
 
 export default function SetupReviewTimeScreen({ navigation }: any) {
+  const { colors } = useTheme()
+  const { updateUser } = useAuth()
+  const styles = createStyles(colors)
   const [selected, setSelected] = useState<string | null>(null)
   const [loading,  setLoading]  = useState(false)
+
+  const checkAndRequestPermissions = async (): Promise<boolean> => {
+    let smsGranted = true
+    let notificationGranted = true
+
+    // 1. Request SMS Permission (Android only)
+    if (Platform.OS === 'android') {
+      const smsStatus = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_SMS)
+      if (!smsStatus) {
+        const result = await PermissionsAndroid.request(
+          PermissionsAndroid.PERMISSIONS.READ_SMS,
+          {
+            title: 'SMS Read Permission',
+            message: 'FinFlow reads your SMS inbox to automatically detect bank transactions. Your SMS data is never stored.',
+            buttonPositive: 'Allow',
+            buttonNegative: 'Deny',
+          }
+        )
+        smsGranted = result === PermissionsAndroid.RESULTS.GRANTED
+      }
+    }
+
+    // 2. Request Notification Permission
+    notificationGranted = await requestNotificationPermission()
+
+    // 3. If any permission is denied, show warning alert with Retry / Cancel
+    if (!smsGranted || !notificationGranted) {
+      return new Promise<boolean>((resolve) => {
+        Alert.alert(
+          'Permissions Required',
+          'FinFlow works best with SMS and Notification permissions. Without these, automatic expense tracking and review reminders will not be available.',
+          [
+            {
+              text: 'Cancel',
+              style: 'cancel',
+              onPress: () => resolve(false), // User accepts proceeding without permissions
+            },
+            {
+              text: 'Retry',
+              onPress: async () => {
+                const retryResult = await checkAndRequestPermissions()
+                resolve(retryResult)
+              },
+            },
+          ],
+          { cancelable: false }
+        )
+      })
+    }
+
+    return true
+  }
 
   const handleContinue = async () => {
     try {
       setLoading(true)
+      
+      // Request SMS and Notification permissions
+      await checkAndRequestPermissions()
+
       if (selected) {
-        await userAPI.updateSettings(selected)
+        const hasNotificationPermission = await requestNotificationPermission()
+        if (!hasNotificationPermission) {
+          Alert.alert(
+            'Daily Review Time Disabled',
+            'Since notification permission was not granted, your daily review time could not be set. You can configure this later in Settings once notifications are enabled.',
+            [
+              {
+                text: 'OK',
+                onPress: () => {
+                  navigation.replace('AppTabs')
+                }
+              }
+            ]
+          )
+          return
+        }
+
+        const res = await userAPI.updateSettings(selected)
+        await updateUser(res.data.user)
+        await scheduleDailyReviewNotification(selected)
       }
       // Navigate to main app — navigation handles the switch automatically
       navigation.replace('AppTabs')
@@ -31,6 +113,7 @@ export default function SetupReviewTimeScreen({ navigation }: any) {
       setLoading(false)
     }
   }
+
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
@@ -73,21 +156,21 @@ export default function SetupReviewTimeScreen({ navigation }: any) {
   )
 }
 
-const styles = StyleSheet.create({
-  container:           { flexGrow: 1, padding: 24, justifyContent: 'center', backgroundColor: '#f8fafc' },
+const createStyles = (colors: any) => StyleSheet.create({
+  container:           { flexGrow: 1, padding: 24, justifyContent: 'center', backgroundColor: colors.background },
   emoji:               { fontSize: 48, textAlign: 'center', marginBottom: 16 },
-  title:               { fontSize: 22, fontWeight: '700', color: '#0f172a', textAlign: 'center', marginBottom: 8 },
-  subtitle:            { fontSize: 14, color: '#64748b', textAlign: 'center', lineHeight: 20, marginBottom: 32 },
+  title:               { fontSize: 22, fontWeight: '700', color: colors.foreground, textAlign: 'center', marginBottom: 8, fontFamily: fonts.bodyBold },
+  subtitle:            { fontSize: 14, color: colors.mutedForeground, textAlign: 'center', lineHeight: 20, marginBottom: 32, fontFamily: fonts.body },
   options:             { gap: 12, marginBottom: 32 },
-  option:              { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 12, padding: 16, borderWidth: 1.5, borderColor: '#e2e8f0' },
-  optionSelected:      { borderColor: '#6366f1', backgroundColor: '#f5f3ff' },
+  option:              { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderRadius: 12, padding: 16, borderWidth: 1.5, borderColor: colors.border },
+  optionSelected:      { borderColor: colors.foreground, backgroundColor: colors.muted },
   optionIcon:          { fontSize: 28, marginRight: 14 },
   optionText:          { flex: 1 },
-  optionLabel:         { fontSize: 15, fontWeight: '600', color: '#334155' },
-  optionLabelSelected: { color: '#6366f1' },
-  optionDesc:          { fontSize: 13, color: '#94a3b8', marginTop: 2 },
-  check:               { fontSize: 18, color: '#6366f1' },
-  btn:                 { backgroundColor: '#0f172a', borderRadius: 12, padding: 16, alignItems: 'center' },
-  btnSecondary:        { backgroundColor: '#94a3b8' },
-  btnText:             { color: '#fff', fontWeight: '600', fontSize: 16 },
+  optionLabel:         { fontSize: 15, fontWeight: '600', color: colors.foreground, fontFamily: fonts.bodySemi },
+  optionLabelSelected: { color: colors.foreground },
+  optionDesc:          { fontSize: 13, color: colors.mutedForeground, marginTop: 2, fontFamily: fonts.body },
+  check:               { fontSize: 18, color: colors.foreground },
+  btn:                 { backgroundColor: colors.foreground, borderRadius: 12, padding: 16, alignItems: 'center' },
+  btnSecondary:        { backgroundColor: colors.muted },
+  btnText:             { color: colors.card, fontWeight: '600', fontSize: 16, fontFamily: fonts.bodyBold },
 })

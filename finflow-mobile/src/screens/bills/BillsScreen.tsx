@@ -12,6 +12,8 @@ import { useFocusEffect } from '@react-navigation/native'
 import { billAPI } from '../../services/api'
 import AmountText from '../../components/AmountText'
 import EmptyState from '../../components/EmptyState'
+import { useTheme } from '../../theme/ThemeContext'
+import { fonts, RED } from '../../theme/color'
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -19,6 +21,8 @@ const MONTH_NAMES = [
 ]
 
 export default function BillsScreen({ navigation }: any) {
+  const { colors } = useTheme()
+  const styles = createStyles(colors)
   const [currentYear, setCurrentYear] = useState(new Date().getFullYear())
   const [currentMonth, setCurrentMonth] = useState(new Date().getMonth() + 1) // 1-indexed
   const [selectedDay, setSelectedDay] = useState<number | null>(new Date().getDate())
@@ -199,7 +203,7 @@ export default function BillsScreen({ navigation }: any) {
                       {day}
                     </Text>
                     {hasBills && (
-                      <View style={[styles.billDot, { backgroundColor: isSelected ? '#ffffff' : dotColor }]} />
+                      <View style={[styles.billDot, { backgroundColor: isSelected ? colors.card : dotColor }]} />
                     )}
                   </TouchableOpacity>
                 )
@@ -327,45 +331,45 @@ export default function BillsScreen({ navigation }: any) {
   )
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f8fafc' },
-  tabContainer: { flexDirection: 'row', backgroundColor: '#ffffff', borderBottomWidth: 1, borderBottomColor: '#e2e8f0', paddingHorizontal: 16 },
+const createStyles = (colors: any) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background },
+  tabContainer: { flexDirection: 'row', backgroundColor: colors.card, borderBottomWidth: 1, borderBottomColor: colors.border, paddingHorizontal: 16 },
   tabButton: { flex: 1, paddingVertical: 14, alignItems: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' },
-  tabActive: { borderBottomColor: '#6366f1' },
-  tabText: { fontSize: 13, fontWeight: '600', color: '#64748b' },
-  tabActiveText: { color: '#6366f1' },
+  tabActive: { borderBottomColor: RED },
+  tabText: { fontSize: 13, fontWeight: '600', color: colors.mutedForeground, fontFamily: fonts.bodyBold },
+  tabActiveText: { color: colors.foreground },
   scroll: { flex: 1 },
   scrollContent: { padding: 16, paddingBottom: 88, gap: 16 },
-  calendarCard: { backgroundColor: '#ffffff', borderRadius: 20, padding: 16, borderWidth: 1, borderColor: '#e2e8f0' },
+  calendarCard: { backgroundColor: colors.card, borderRadius: 20, padding: 16, borderWidth: 1, borderColor: colors.border },
   calHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  calMonthYear: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
+  calMonthYear: { fontSize: 16, fontWeight: '700', color: colors.foreground, fontFamily: fonts.bodyBold },
   arrowBtn: { padding: 8, width: 36, height: 36, justifyContent: 'center', alignItems: 'center' },
-  arrowText: { fontSize: 14, color: '#64748b', fontWeight: '700' },
-  weekdays: { flexDirection: 'row', justifyContent: 'space-around', borderBottomWidth: 1, borderBottomColor: '#f1f5f9', paddingBottom: 8, marginBottom: 8 },
-  weekdayText: { fontSize: 12, fontWeight: '600', color: '#94a3b8', width: '13.5%', textAlign: 'center' },
+  arrowText: { fontSize: 14, color: colors.mutedForeground, fontWeight: '700', fontFamily: fonts.bodyBold },
+  weekdays: { flexDirection: 'row', justifyContent: 'space-around', borderBottomWidth: 1, borderBottomColor: colors.border, paddingBottom: 8, marginBottom: 8 },
+  weekdayText: { fontSize: 12, fontWeight: '600', color: colors.mutedForeground, width: '13.5%', textAlign: 'center', fontFamily: fonts.bodySemi },
   daysGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-start' },
   dayCell: { width: '14.28%', height: 42, justifyContent: 'center', alignItems: 'center', marginVertical: 2, borderRadius: 10 },
-  selectedDayCell: { backgroundColor: '#0f172a' },
-  dayNumber: { fontSize: 14, fontWeight: '500', color: '#334155' },
-  selectedDayText: { color: '#ffffff', fontWeight: '700' },
+  selectedDayCell: { backgroundColor: colors.foreground },
+  dayNumber: { fontSize: 14, fontWeight: '500', color: colors.foreground, fontFamily: fonts.mono },
+  selectedDayText: { color: colors.card, fontWeight: '700' },
   billDot: { width: 5, height: 5, borderRadius: 2.5, marginTop: 4 },
   selectedDayHeader: { marginTop: 8 },
-  sectionTitle: { fontSize: 15, fontWeight: '700', color: '#334155' },
-  billCard: { backgroundColor: '#ffffff', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#e2e8f0', gap: 12 },
+  sectionTitle: { fontSize: 15, fontWeight: '700', color: colors.foreground, fontFamily: fonts.bodyBold },
+  billCard: { backgroundColor: colors.card, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.border, gap: 12 },
   billMainInfo: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  billName: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
-  billFrequency: { fontSize: 12, color: '#64748b', marginTop: 4 },
-  billAmount: { fontSize: 16, fontWeight: '700' },
-  billFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: '#f1f5f9', paddingTop: 12 },
+  billName: { fontSize: 16, fontWeight: '700', color: colors.foreground, fontFamily: fonts.bodyBold },
+  billFrequency: { fontSize: 12, color: colors.mutedForeground, marginTop: 4, fontFamily: fonts.body },
+  billAmount: { fontSize: 16, fontWeight: '700', color: colors.foreground, fontFamily: fonts.monoSemi },
+  billFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12 },
   badge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
   badgeText: { fontSize: 11, fontWeight: '600' },
   actionRow: { flexDirection: 'row', gap: 8 },
   payBtn: { backgroundColor: '#10b981', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },
   payBtnText: { color: '#ffffff', fontSize: 12, fontWeight: '600' },
-  deleteBtn: { backgroundColor: '#fef2f2', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#fee2e2' },
+  deleteBtn: { backgroundColor: colors.muted, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: colors.border },
   deleteBtnText: { color: '#ef4444', fontSize: 12, fontWeight: '600' },
-  emptyDayContainer: { backgroundColor: '#ffffff', borderRadius: 16, padding: 24, borderWidth: 1, borderColor: '#e2e8f0', alignItems: 'center' },
-  emptyDayText: { fontSize: 13, color: '#94a3b8', fontWeight: '500' },
+  emptyDayContainer: { backgroundColor: colors.card, borderRadius: 16, padding: 24, borderWidth: 1, borderColor: colors.border, alignItems: 'center' },
+  emptyDayText: { fontSize: 13, color: colors.mutedForeground, fontWeight: '500', fontFamily: fonts.body },
   fab: {
     position: 'absolute',
     bottom: 24,
@@ -373,10 +377,10 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: '#0f172a',
+    backgroundColor: colors.foreground,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#0f172a',
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.2,
     shadowRadius: 6,
@@ -384,7 +388,7 @@ const styles = StyleSheet.create({
   },
   fabIcon: {
     fontSize: 28,
-    color: '#ffffff',
+    color: colors.card,
     fontWeight: '300',
     lineHeight: 32,
   },

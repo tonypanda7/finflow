@@ -15,7 +15,8 @@ export const MonthlyDailyAnalytics = async (req:authReq,res:Response)=>{
         const data = await getWeeklyDailyAnalytics(req.userId!, localDate)
         return res.status(200).json({data,year,month})
     }catch (error) {
-        return res.status(500).json({ message: `Server error ${error}` })
+        console.error('[AnalyticalController] MonthlyDailyAnalytics error:', error)
+        return res.status(500).json({ message: 'Server error' })
     }
 }
 
@@ -31,17 +32,27 @@ export const MonthlyWeeklyAnalytics = async (req:authReq,res:Response)=>{
         const data = await getMonthlyWeeklyAnalytics(req.userId!,year,month)
         return res.status(200).json({data,year,month})
     }catch (error) {
-        return res.status(500).json({ message: `Server error ${error}` })
+        console.error('[AnalyticalController] MonthlyWeeklyAnalytics error:', error)
+        return res.status(500).json({ message: 'Server error' })
     }
 }
 
 export const categoryAnalytics = async (req:authReq,res:Response)=>{
     try{
-        const month = req.query.month as  string | undefined
-        const data = await getCategoryAnalytics(req.userId!,month)
+        let period = (req.query.period as 'daily' | 'weekly' | 'monthly') || 'monthly'
+        let date = req.query.date as string | undefined
+
+        // Backwards compatibility for dashboard or legacy calls passing month parameter
+        if (req.query.month) {
+            period = 'monthly'
+            date = req.query.month as string + '-01'
+        }
+
+        const data = await getCategoryAnalytics(req.userId!, period, date)
         return res.status(200).json({data})
     }catch (error) {
-        return res.status(500).json({ message: `Server error ${error}` })
+        console.error('[AnalyticalController] categoryAnalytics error:', error)
+        return res.status(500).json({ message: 'Server error' })
     }
 }
 
@@ -50,7 +61,8 @@ export const MonthlyAnalytics = async (req:authReq,res:Response)=>{
         const data = await getMonthlyAnalytics(req.userId!)
         return res.status(200).json({data})
     }catch (error) {
-        return res.status(500).json({ message: `Server error ${error}` })
+        console.error('[AnalyticalController] MonthlyAnalytics error:', error)
+        return res.status(500).json({ message: 'Server error' })
     }
 }
 
@@ -59,6 +71,7 @@ export const MonthlySummary = async (req:authReq,res:Response)=>{
         const data = await getMonthlySummary(req.userId!)
         return res.status(200).json({data})
     }catch (error) {
-        return res.status(500).json({ message: `Server error ${error}` })
+        console.error('[AnalyticalController] MonthlySummary error:', error)
+        return res.status(500).json({ message: 'Server error' })
     }
 }

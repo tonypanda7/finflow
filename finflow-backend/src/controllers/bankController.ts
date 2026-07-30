@@ -13,7 +13,8 @@ export const viewAccount = async (req:authReq,res:Response)=>{
         }
         return res.status(200).json({acc})
     }catch(error){
-        return res.status(500).json({message:"Server Error!",error})
+        console.error('[BankController] viewAccount error:', error)
+        return res.status(500).json({message:"Server Error!"})
     }
 }
 
@@ -23,7 +24,8 @@ export const viewAccounts = async (req:authReq,res:Response)=>{
         const acc = await viewAllBankAcc(userId)
         return res.status(200).json({acc})
     }catch(error){
-        return res.status(500).json({message:"Server Error!",error})
+        console.error('[BankController] viewAccounts error:', error)
+        return res.status(500).json({message:"Server Error!"})
     }
 }
 
@@ -46,7 +48,8 @@ export const editAccount = async (req:authReq,res:Response)=>{
         await updateAcc(userId,id,data)
         return res.status(200).json({message:'Account Updated!'})
     }catch(error){
-        return res.status(500).json({message:"Server Error!",error})
+        console.error('[BankController] editAccount error:', error)
+        return res.status(500).json({message:"Server Error!"})
     }
 }
 
@@ -65,7 +68,8 @@ export const removeAccount = async (req:authReq,res:Response)=>{
         await deleteAcc(userId,id)
         return res.status(200).json({message:'Account deleted!'})
     }catch(error){
-        return res.status(500).json({message:"Server Error!",error})
+        console.error('[BankController] removeAccount error:', error)
+        return res.status(500).json({message:"Server Error!"})
     }
 }
 

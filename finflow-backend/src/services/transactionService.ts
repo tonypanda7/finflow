@@ -5,9 +5,17 @@ export const createTransaction = async (userId: string,bankAccountId: string,typ
     return await prisma.transaction.create({data:{userId,bankAccountId,type,amount,description,dateTime,note}})
 }
 
-export const getTransactions=async (userId:string,limit:number,offset:number)=>{
+export const getTransactions=async (userId:string,limit:number,offset:number,days?:number)=>{
+    let whereClause: any = { userId }
+    if (days) {
+        const cutoffDate = new Date()
+        cutoffDate.setDate(cutoffDate.getDate() - days)
+        whereClause.dateTime = {
+            gte: cutoffDate
+        }
+    }
     return await prisma.transaction.findMany({
-        where : {userId},
+        where : whereClause,
         orderBy : {dateTime:'desc'},
         take: limit,
         skip:offset,
@@ -35,6 +43,7 @@ export const editTransaction = async (transactionId:string,
     description?: string
     note?: string
     category?: Category
+    categorySource?: CategorySource
     dateTime?: Date
   })=>{
     return await prisma.transaction.updateMany({where:{id:transactionId,userId},data})

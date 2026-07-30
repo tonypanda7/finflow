@@ -5,8 +5,11 @@ import { bankAPI } from '../../services/api'
 import BankAccountCard from '../../components/BankAccountCard'
 import EmptyState from '../../components/EmptyState'
 import AmountText from '../../components/AmountText'
+import { useTheme } from '../../theme/ThemeContext'
+import { fonts } from '../../theme/color'
 
 export default function AccountsScreen() {
+  const { colors } = useTheme()
   const [accounts, setAccounts] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -56,16 +59,16 @@ export default function AccountsScreen() {
 
   if (loading && accounts.length === 0) {
     return (
-      <View style={styles.loader}>
+      <View style={[styles.loader, { backgroundColor: colors.background }]}>
         <ActivityIndicator size="large" color="#6366f1" />
       </View>
     )
   }
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
       {accounts.length > 0 && (
-        <View style={styles.summaryCard}>
+        <View style={[styles.summaryCard, { backgroundColor: colors.foreground === '#FAFAFA' ? colors.card : '#0f172a', borderColor: colors.border, borderWidth: colors.foreground === '#FAFAFA' ? 1 : 0 }]}>
           <Text style={styles.summaryLabel}>Total Bank Balance</Text>
           <AmountText paise={totalBalance} style={styles.summaryBalance} />
         </View>
@@ -98,13 +101,11 @@ export default function AccountsScreen() {
 const styles = StyleSheet.create({
   container: { 
     flex: 1, 
-    backgroundColor: '#f8fafc',
   },
   loader: { 
     flex: 1, 
     justifyContent: 'center', 
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
   },
   summaryCard: {
     backgroundColor: '#0f172a',

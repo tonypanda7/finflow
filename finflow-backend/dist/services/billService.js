@@ -83,18 +83,66 @@ exports.markBillPaid = markBillPaid;
 const getBillsForCalendar = async (userId, year, month) => {
     const start = new Date(year, month - 1, 1);
     const end = new Date(year, month, 0, 23, 59, 59);
+    // Query all bills for this user where the original dueDate is <= end of the month
     const bills = await prisma_1.default.bill.findMany({
-        where: { userId, dueDate: { gte: start, lte: end } },
+        where: { userId, dueDate: { lte: end } },
         orderBy: { dueDate: 'asc' }
     });
     // Group by day number
     const grouped = {};
-    bills.forEach(bill => {
-        const day = String(bill.dueDate.getDate());
-        if (!grouped[day])
-            grouped[day] = [];
-        grouped[day].push(bill);
-    });
+    const daysInMonth = end.getDate();
+    for (let day = 1; day <= daysInMonth; day++) {
+        const currentDayDateOnly = new Date(year, month - 1, day);
+        const dayBills = bills.filter(bill => {
+            const origDate = new Date(bill.dueDate);
+            const origDateOnly = new Date(origDate.getFullYear(), origDate.getMonth(), origDate.getDate());
+            // If the day is before the original start date (first due date), it doesn't occur
+            if (currentDayDateOnly < origDateOnly) {
+                return false;
+            }
+            // Check recurrence
+            if (bill.frequency === 'DAILY') {
+                return true;
+            }
+            if (bill.frequency === 'WEEKLY') {
+                // Occurs if it is the same day of the week
+                return currentDayDateOnly.getDay() === origDateOnly.getDay();
+            }
+            if (bill.frequency === 'MONTHLY') {
+                // Occurs if it is the same day of the month
+                const origDayNum = origDateOnly.getDate();
+                if (currentDayDateOnly.getDate() === origDayNum) {
+                    return true;
+                }
+                // If the original due date is 29, 30, 31, and the current day is the last day of this month, and the month is shorter
+                const lastDayOfCurrentMonth = new Date(year, month, 0).getDate();
+                if (origDayNum > lastDayOfCurrentMonth && day === lastDayOfCurrentMonth) {
+                    return true;
+                }
+                return false;
+            }
+            if (bill.frequency === 'YEARLY') {
+                return currentDayDateOnly.getMonth() === origDateOnly.getMonth() && currentDayDateOnly.getDate() === origDateOnly.getDate();
+            }
+            // One-off (unspecified or single occurrence)
+            return (currentDayDateOnly.getFullYear() === origDateOnly.getFullYear() &&
+                currentDayDateOnly.getMonth() === origDateOnly.getMonth() &&
+                currentDayDateOnly.getDate() === origDateOnly.getDate());
+        });
+        if (dayBills.length > 0) {
+            // Map bills so that their dueDate matches the specific calendar day we display
+            // (This makes formatting the due date in frontend show the correct day)
+            grouped[String(day)] = dayBills.map(bill => {
+                const adjustedBill = { ...bill };
+                const adjustedDate = new Date(bill.dueDate);
+                adjustedDate.setFullYear(year);
+                adjustedDate.setMonth(month - 1);
+                adjustedDate.setDate(day);
+                adjustedBill.dueDate = adjustedDate;
+                return adjustedBill;
+            });
+        }
+    }
     return grouped;
 };
 exports.getBillsForCalendar = getBillsForCalendar;

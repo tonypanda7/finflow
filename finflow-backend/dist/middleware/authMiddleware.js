@@ -9,9 +9,6 @@ const protect = (req, res, next) => {
         if (authHeader && authHeader.startsWith('Bearer ')) {
             token = authHeader.split(' ')[1];
         }
-        else if (req.query && req.query.token) {
-            token = req.query.token;
-        }
         if (!token) {
             return res.status(401).json({ message: 'Token not Vaild!' });
         }
@@ -20,7 +17,8 @@ const protect = (req, res, next) => {
         next();
     }
     catch (error) {
-        res.status(500).json({ message: 'server error' });
+        console.error("Authentication error:", error);
+        return res.status(401).json({ message: 'Token not Valid!' });
     }
 };
 exports.protect = protect;
