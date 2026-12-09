@@ -140,20 +140,20 @@ const is_response_valid = (parsed) => {
     };
 };
 const CallOllama = async (prompt, max_tokens) => {
-    const neevKey = process.env.NEEV_API_KEY;
-    if (neevKey) {
+    const deepinfraKey = process.env.DEEPINFRA_API_KEY;
+    if (deepinfraKey) {
         try {
             const controller = new AbortController();
             const timeout = setTimeout(() => controller.abort(), OLLAMA_TIMEOUT_MS);
-            const response = await fetch("https://inference.ai.neevcloud.com/v1/chat/completions", {
+            const response = await fetch("https://api.deepinfra.com/v1/openai/chat/completions", {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${neevKey}`
+                    'Authorization': `Bearer ${deepinfraKey}`
                 },
                 signal: controller.signal,
                 body: JSON.stringify({
-                    model: process.env.NEEV_MODEL || "llama-3.1-8b-instant",
+                    model: process.env.DEEPINFRA_MODEL || "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo",
                     messages: [
                         { "role": "user", "content": prompt }
                     ],
@@ -163,12 +163,12 @@ const CallOllama = async (prompt, max_tokens) => {
             });
             clearTimeout(timeout);
             if (!response.ok) {
-                throw new Error(`Neevcloud HTTP error: ${response.status}`);
+                throw new Error(`DeepInfra HTTP error: ${response.status}`);
             }
             const raw = await response.json();
             const text = raw.choices?.[0]?.message?.content?.trim();
             if (!text)
-                throw new Error("No response from Neevcloud");
+                throw new Error("No response from DeepInfra");
             const cleaned = text
                 .replace(/```json/gi, '')
                 .replace(/```/g, '')
@@ -177,7 +177,7 @@ const CallOllama = async (prompt, max_tokens) => {
             return parsed;
         }
         catch (err) {
-            console.warn(`[Ollama] Neevcloud connection failed: ${err.message}. Falling back to local Ollama...`);
+            console.warn(`[FinFlow] DeepInfra call failed: ${err.message}. Falling back to local Ollama...`);
         }
     }
     const controller = new AbortController();
@@ -261,7 +261,7 @@ exports.chunk_prompt_call = chunk_prompt_call;
 const concurrentOllamaCall = async (sms, onchunkparsed) => {
     const results = new Map();
     const chunk_size = parseInt(process.env.LLM_CHUNK_SIZE, 10) || 5;
-    const concurrency = parseInt(process.env.CONCURRENCY, 10) || 2;
+    const concurrency = parseInt(process.env.LLM_CONCURRENCY || process.env.CONCURRENCY || "2", 10) || 2;
     const chunk = [];
     for (let i = 0; i < sms.length; i += chunk_size) {
         chunk.push(sms.slice(i, i + chunk_size));
