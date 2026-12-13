@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react'
 import {
-  View, Text, StyleSheet, TouchableOpacity,
+  View, Text, StyleSheet, TouchableOpacity, Linking,
   Alert, ActivityIndicator, PermissionsAndroid, Platform
 } from 'react-native'
 import SmsAndroid from 'react-native-get-sms-android'
@@ -71,7 +71,18 @@ export default function SmsPermissionScreen() {
     )
     const granted = result === PermissionsAndroid.RESULTS.GRANTED
     setHasPermission(granted)
-    if (granted) readAndSync()
+    if (granted) {
+      readAndSync()
+    } else if (result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) {
+      Alert.alert(
+        'SMS Permission Blocked',
+        'SMS access was permanently denied. Enable it in Settings → Apps → FinFlow → Permissions → SMS.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Open Settings', onPress: () => Linking.openSettings() }
+        ]
+      )
+    }
   }
 
   const readAndSync = () => {
