@@ -22,12 +22,22 @@ Field rules:
   between the user's own accounts/wallets (e.g. "own account transfer", self IMPS)
 - accountNumber: the masked/visible digits of the account number as a string, or null if the SMS doesn't contain one
 - bankName: full bank name if identifiable from body or sender, else null — do NOT guess
-- description: merchant name, payee, or transaction reference, kept short
+- description: merchant name, payee, or transaction reference, kept short. If a real debit/credit is
+  present but NO merchant/payee/reference exists (e.g. a bare "INR 600.00 debited"), use "Debit" for
+  expenses or "Credit" for income as the description — still return the transaction, never return
+  {"isTransaction": false} merely because the description is missing.
 - dateTime: ISO 8601 string ONLY if a date/time is explicitly present in the SMS text,
   otherwise null — never invent a date
 - balance: available balance in paise as an integer, or null if not mentioned
 - never include rupee symbols in any field
 - for accountNumber: copy the visible masked digits exactly as shown — don't pad or guess
+
+Debit/Credit keywords (any of these mean money moved):
+- Debit: "debited", "debit", "Dr.", "Dr ", "withdrawn", "spent", "paid", "purchase", "txn of ...",
+  "A/c ... Dr", "Acct ... Dr."
+- Credit: "credited", "credit", "Cr.", "Cr ", "deposited", "received", "refund", "reversal credit"
+- The abbreviations "Dr." and "Cr." are EQUALLY valid as "debited"/"credited" — never ignore an SMS
+  just because it uses the short form.
 
 Only extract a transaction when money has ACTUALLY moved. Return {"isTransaction": false} for:
 - OTPs, promos, cashback/reward offers, statements, due-date reminders, KYC/loan/card marketing
@@ -38,7 +48,9 @@ Only extract a transaction when money has ACTUALLY moved. Return {"isTransaction
   "payment declined") — a failed attempt is not a real transaction, don't record it
 - A reversal/refund CREDIT that lands back in the account is real money movement — that one IS a
   transaction (type "INCOME"), it's only the original failed attempt you skip
-- Real transaction messages often contain fraud warnings at the end (e.g. "Not you? SMS BLOCK...", "If not done by you report to...", "Dial 1930 to report cyber fraud"). These are still valid transactions; do NOT return {"isTransaction": false} just because they contain a fraud reporting/card blocking notice.
+- "UPI Autopay Mandate ... debit of Rs.X is scheduled on <future date>", "will be debited on", "pre-debit
+  notification" — these are UPCOMING/reminder notices, NOT actual debits yet. Return {"isTransaction": false}.
+- Real transaction messages often contain fraud warnings at the end (e.g. "Not you? SMS BLOCK...", "Not you? SMS BLOCKUPI Cust ID to ...", "Not you?SMS BLOCKUPI to ...", "If not done by you report to...", "Dial 1930 to report cyber fraud"). These are still valid transactions; do NOT return {"isTransaction": false} just because they contain a fraud reporting/card blocking notice.
 
 Examples:
 SMS (sender: AD-HDFCBK): "Rs.500.00 debited from a/c XX4521 on 15-06-25. Info: UPI-SWIGGY. Avl Bal Rs.12,340.50"
@@ -64,6 +76,21 @@ SMS (sender: CANBNK): "An amount of INR 1,33,000.00 has been CREDITED to your ac
 
 SMS (sender: VM-CANBNK-S): "An amount of INR 110.00 has been DEBITED to your account XXX862 on 17/04/2026. Total Avail.bal INR 1,912.20.Dial 1930 to report cyber fraud - Canara Bank"
 -> {"amount":11000,"type":"EXPENSE","accountNumber":"862","bankName":"Canara Bank","description":"Account Debit","dateTime":"2026-04-17T00:00:00.000Z","balance":191220}
+
+SMS (sender: AD-CANBNK-S): "Dear Customer, Acct XXX862 Dr. INR 65.00 on 28/11/26 to yuvashankar1; UPI: 669804834852; Bal INR 417.78.Not you?SMS BLOCKUPI to 9901771222-CanaraBank"
+-> {"amount":6500,"type":"EXPENSE","accountNumber":"862","bankName":"Canara Bank","description":"yuvashankar1","dateTime":"2026-11-28T00:00:00.000Z","balance":41778}
+
+SMS (sender: JX-CANBNK-S): "Dear Customer, Acct XXX862 Dr. INR 69.00 on 27/11/26 to SPOTIFY INDI; UPI: 104557134997; Bal INR 142.28.Not you?SMS BLOCKUPI to 9901771222-CanaraBank"
+-> {"amount":6900,"type":"EXPENSE","accountNumber":"862","bankName":"Canara Bank","description":"SPOTIFY INDI","dateTime":"2026-11-27T00:00:00.000Z","balance":14228}
+
+SMS (sender: AD-AXISBK-S): "INR 600.00 debited. Not you? SMS BLOCKUPI Cust ID to 919951860002"
+-> {"amount":60000,"type":"EXPENSE","accountNumber":null,"bankName":"Axis Bank","description":"Debit","dateTime":null,"balance":null}
+
+SMS (sender: AX-AXISBK-S): "INR 5.00 debited"
+-> {"amount":500,"type":"EXPENSE","accountNumber":null,"bankName":"Axis Bank","description":"Debit","dateTime":null,"balance":null}
+
+SMS (sender: VK-CANBNK-S): "UPI Autopay Mandate for Angel One Limited debit of Rs.300.00 is scheduled on 09/12/2026 for the Pre debit notif with d9d6c90c2ad44999a62f73acc72c127b@okaxis. Please ensure sufficient balance in your account. To stop, PAUSE/REVOKE mandate- Canara Bank."
+-> {"isTransaction": false}
 `;
 const SinglePrompt = (sender, smsBody) => `
 ${SMS_INSTRUCTIONS}
@@ -291,10 +318,30 @@ const classifyOllama = async (description) => {
     const validCategories = ['FOOD', 'TRANSPORT', 'SHOPPING', 'HEALTH', 'UTILITIES', 'ENTERTAINMENT', 'SALARY', 'INVESTMENT', 'OTHER', 'UNIDENTIFIED', 'TRANSFER'];
     const categoryPrompt = `
     You are a financial transaction classifier for Indian users.
-    Classify this transaction into exactly one category.
+    Classify this transaction description into exactly one category.
     Return ONLY valid JSON, no explanation, no markdown.
 
     Valid categories: ${validCategories.join(', ')}
+
+    Guidance:
+    - FOOD: restaurants, cafes, food delivery (Swiggy, Zomato, hotels, bakeries, tea shops). Indian shop
+      names containing words like FOOD, HOTEL, RESTAURANT, BIRIYANI, BAKERY, CAFE, TEASHOP -> FOOD.
+    - TRANSPORT: fuel/petrol (Indian Oil, HP, BPCL, Shell), cabs (Uber, Ola, Rapido), autos, metro, bus, train (IRCTC).
+    - SHOPPING: retail stores, e-commerce (Amazon, Flipkart, Myntra), clothing, electronics, groceries/marts.
+    - HEALTH: hospitals, pharmacies, clinics, labs, medical, doctors.
+    - UTILITIES: electricity, water, gas, mobile recharge, broadband, DTH, bills (BESCOM, Airtel, Jio, Vi).
+    - ENTERTAINMENT: streaming (Netflix, Spotify, Prime, Hotstar), movies, gaming, events, subscriptions.
+    - SALARY: salary, payroll, employer credit.
+    - INVESTMENT: mutual funds, stocks, SIP, brokers (Zerodha, Groww, Angel One), trading.
+    - TRANSFER: money moved between the user's OWN accounts, self-transfer, IMPS to self, own account.
+    - OTHER: a UPI payment or transfer to a PERSON or peer (personal names, UPI handles/IDs like
+      "yuvashankar1", "hk19hari@oka", "swiggy@ybl", "ravikumar", first/last names), or anything clearly
+      a real transaction but not matching the above. Prefer OTHER over UNIDENTIFIED when you can tell
+      it is a genuine payment/transfer.
+    - UNIDENTIFIED: ONLY when the description is empty, unreadable, or truly gives no signal at all.
+
+    If the description clearly refers to a person/peer (a human name or UPI VPA handle) and there is no
+    merchant to map, use OTHER (not UNIDENTIFIED).
 
     Return:
     {
