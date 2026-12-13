@@ -18,7 +18,8 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.anonymous.finflowmobile"
+      "package": "in.tonypanda.finflow",
+      "versionCode": 1
     },
     "web": {
       "favicon": "./assets/favicon.png"
