@@ -20,7 +20,7 @@ const getTransactions = async (userId, limit, offset, days) => {
     }
     return await prisma_1.default.transaction.findMany({
         where: whereClause,
-        orderBy: { dateTime: 'desc' },
+        orderBy: [{ dateTime: 'desc' }, { id: 'desc' }],
         take: limit,
         skip: offset,
         include: {
